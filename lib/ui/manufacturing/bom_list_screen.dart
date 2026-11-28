@@ -30,7 +30,7 @@ class _BomListScreenState extends State<BomListScreen> {
 
   Future<void> _loadProducts() async {
     try {
-      final products = await widget.db.productDao.getAllProducts();
+      final products = await widget.db.productDao.getAllProductsIncludingCustody();
       setState(() {
         _productMap = {for (var p in products) p.id: p};
         _loadingProducts = false;

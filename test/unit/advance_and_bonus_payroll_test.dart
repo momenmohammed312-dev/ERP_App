@@ -261,6 +261,70 @@ void main() {
           .getSingle();
       expect(decSlip.advances, 0.0);
     });
+
+    test('single advance with month deductOnPeriod IS deducted in the weekly payroll of the request week', () async {
+      // Advance requested in November for the weekly payroll — BUG-038:
+      // previously not eligible in any weekly payroll except the first week.
+      final requestDate = DateTime(2026, 11, 15);
+      final w = service.weekPeriodForDate(requestDate);
+      final payrollPeriod =
+          '${w.year}-${w.month.toString().padLeft(2, '0')}-W${w.week}';
+
+      await db.into(db.staffAdvances).insert(
+            StaffAdvancesCompanion.insert(
+              staffId: 'ST-01',
+              amount: 500,
+              requestDate: requestDate,
+              status: 'approved',
+              deductOnPeriod: const Value('2026-11'),
+              createdAt: requestDate,
+              updatedAt: requestDate,
+            ),
+          );
+
+      await service.calculatePayroll(admin(), 'ST-01', payrollPeriod);
+
+      final slip = await (db.select(db.payrollTable)
+            ..where((t) =>
+                t.staffId.equals('ST-01') & t.payrollPeriod.equals(payrollPeriod)))
+          .getSingle();
+
+      expect(slip.advances, 500.0);
+      expect(slip.netSalary, 5500.0);
+    });
+
+    test('single advance is NOT deducted in the weekly payroll of the week after the request week', () async {
+      final requestDate = DateTime(2026, 11, 15);
+      final w = service.weekPeriodForDate(requestDate);
+      try {
+        service.weekBounds(w.year, w.month, w.week + 1);
+      } catch (_) {
+        return; // the request week is the last week of the month
+      }
+      final payrollPeriod =
+          '${w.year}-${w.month.toString().padLeft(2, '0')}-W${w.week + 1}';
+
+      await db.into(db.staffAdvances).insert(
+            StaffAdvancesCompanion.insert(
+              staffId: 'ST-01',
+              amount: 500,
+              requestDate: requestDate,
+              status: 'approved',
+              deductOnPeriod: const Value('2026-11'),
+              createdAt: requestDate,
+              updatedAt: requestDate,
+            ),
+          );
+
+      await service.calculatePayroll(admin(), 'ST-01', payrollPeriod);
+
+      final slip = await (db.select(db.payrollTable)
+            ..where((t) =>
+                t.staffId.equals('ST-01') & t.payrollPeriod.equals(payrollPeriod)))
+          .getSingle();
+
+      expect(slip.advances, 0.0);
+    });
   });
 
   group('Attendance regularity bonus (إضافة انتظام)', () {

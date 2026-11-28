@@ -32,7 +32,7 @@ class _MoListScreenState extends State<MoListScreen> {
 
   Future<void> _loadMeta() async {
     try {
-      final products = await widget.db.productDao.getAllProducts();
+      final products = await widget.db.productDao.getAllProductsIncludingCustody();
       final boms = await widget.db.bomDao.getAllBoms();
       final customers =
           await widget.db.customerDao.getCustomersForManufacturing();

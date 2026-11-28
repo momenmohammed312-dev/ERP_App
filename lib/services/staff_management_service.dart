@@ -991,7 +991,24 @@ class StaffManagementService {
         if (payrollPeriod.contains('-W')) {
           if (a.deductOnPeriod == payrollPeriod) return true;
           final w1Code = '$dedYear-${dedMonth.toString().padLeft(2, '0')}-W1';
-          return payrollPeriod == w1Code;
+          if (payrollPeriod == w1Code) return true;
+          // NEW (BUG-038): the AdvancesPage stores deductOnPeriod as
+          // 'YYYY-MM' (month only). For weekly payrolls, also deduct in the
+          // weekly payroll of the month of the advance's effective date —
+          // the week it was requested — otherwise an advance requested
+          // after the first weekly payroll runs is never executed.
+          final monthCode = '$dedYear-${dedMonth.toString().padLeft(2, '0')}';
+          if (a.deductOnPeriod == monthCode) {
+            final effectiveDate = a.paymentDate ?? a.requestDate;
+            final effectiveWeek = weekPeriodForDate(effectiveDate);
+            if (effectiveWeek.year == dedYear &&
+                effectiveWeek.month == dedMonth) {
+              final payrollWeek = int.tryParse(
+                payrollPeriod.substring(payrollPeriod.lastIndexOf('W') + 1),
+              );
+              if (payrollWeek == effectiveWeek.week) return true;
+            }
+          }
         } else {
           return periodStart.year == dedYear && periodStart.month == dedMonth;
         }

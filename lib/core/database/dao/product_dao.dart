@@ -197,16 +197,30 @@ class ProductDao extends DatabaseAccessor<AppDatabase> with _$ProductDaoMixin {
   }
 
   /// Search products by name or barcode using LIKE.
-  Future<List<Product>> searchProducts(String query) {
+  ///
+  /// By default (`includeCustody: false`), customer custody products
+  /// (`productType == 'custody_only'`) are excluded so retail POS / inventory
+  /// screens never see customer-owned goods. Manufacturing and receipt pickers
+  /// pass `includeCustody: true`.
+  Future<List<Product>> searchProducts(
+    String query, {
+    bool includeCustody = false,
+  }) {
     final q = query.trim();
-    if (q.isEmpty) return getAllProducts();
+    if (q.isEmpty) {
+      return includeCustody
+          ? getAllProductsIncludingCustody()
+          : getAllProducts();
+    }
 
     return (select(products)
-      ..where(
-        (p) =>
-            _isStandardActive(p) &
-            (p.name.like('%$q%') | p.barcode.like('%$q%')),
-      ))
+          ..where((p) {
+            final baseFilter = includeCustody
+                ? (p.status.equals('Deleted').not() | p.status.isNull())
+                : _isStandardActive(p);
+            return baseFilter &
+                (p.name.like('%$q%') | p.barcode.like('%$q%'));
+          }))
         .get();
   }
 

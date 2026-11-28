@@ -87,10 +87,11 @@ class _BomFormDialogState extends State<BomFormDialog> {
 
   Future<void> _loadProducts() async {
     try {
-      final products = await widget.db.productDao.getAllProducts();
+      final products =
+          await widget.db.productDao.getAllProductsIncludingCustody();
       setState(() {
         _allProducts = products;
-        // Raw candidates: raw_material + standard + all, so user can pick any
+        // Raw candidates: raw_material + standard + custody + all, so user can pick any
         _loadingProducts = false;
       });
       _recalcCost();
@@ -110,7 +111,8 @@ class _BomFormDialogState extends State<BomFormDialog> {
       final productMap = {for (var p in _allProducts) p.id: p};
       // If products not yet loaded, fetch again
       if (_allProducts.isEmpty) {
-        final products = await widget.db.productDao.getAllProducts();
+        final products =
+            await widget.db.productDao.getAllProductsIncludingCustody();
         productMap.addAll({for (var p in products) p.id: p});
       }
       setState(() {
@@ -381,6 +383,7 @@ class _BomFormDialogState extends State<BomFormDialog> {
                           db: widget.db,
                           label: 'المنتج النهائي *',
                           productTypeHint: 'finished_product',
+                          includeCustody: true,
                           initialProductId: _selectedFinishedProductId,
                           helperText: 'المنتج الذي ستنتجه هذه الوصفة',
                           validator: (v) =>
@@ -645,6 +648,7 @@ class _BomFormDialogState extends State<BomFormDialog> {
                                               db: widget.db,
                                               label: 'المادة الخام *',
                                               productTypeHint: 'raw_material',
+                                              includeCustody: true,
                                               initialProductId:
                                                   row.rawMaterialProductId,
                                               validator: (p) => p == null
@@ -833,7 +837,7 @@ class _BomFormDialogState extends State<BomFormDialog> {
                           child: Text(
                             'تكلفة الوحدة ≈ ${(double.tryParse(_yieldCtrl.text) != null && double.parse(_yieldCtrl.text) > 0 ? (_simulatedCost / double.parse(_yieldCtrl.text)).toStringAsFixed(2) : '-')} ج.م / وحدة',
                             style: theme.textTheme.bodySmall?.copyWith(
-                              color: Colors.grey.shade700,
+                              color: theme.colorScheme.onSurfaceVariant,
                             ),
                           ),
                         ),

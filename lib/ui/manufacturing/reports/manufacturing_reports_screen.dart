@@ -61,7 +61,7 @@ class _ManufacturingReportsScreenState extends State<ManufacturingReportsScreen>
     final orders = await widget.db.manufacturingOrderDao.getAll();
     final inRangeOrders = orders.where((o) => o.createdAt.isAfter(start.subtract(const Duration(days: 1))) && o.createdAt.isBefore(end)).toList();
     final scraps = await widget.db.manufacturingScrapDao.getScrapsInRange(start: start, end: end);
-    final products = await widget.db.productDao.getAllProducts();
+    final products = await widget.db.productDao.getAllProductsIncludingCustody();
     final pMap = {for (var p in products) p.id: p};
 
     final stagesData = <Map<String, dynamic>>[];
@@ -317,7 +317,7 @@ class _MoCostBreakdownTab extends StatelessWidget {
           builder: (context, bomSnap) {
             final bomMap = {for (var b in (bomSnap.data ?? <BillOfMaterial>[])) b.id: b};
             return FutureBuilder<List<Product>>(
-              future: db.productDao.getAllProducts(),
+              future: db.productDao.getAllProductsIncludingCustody(),
               builder: (context, prodSnap) {
                 final prodMap = {for (var p in (prodSnap.data ?? <Product>[])) p.id: p};
                 if (completed.isEmpty) {
@@ -446,7 +446,7 @@ class _StagesAndVariantsTab extends StatelessWidget {
             final allStages = stagesSnap.data!.expand((l) => l).toList();
 
             return FutureBuilder<List<Product>>(
-              future: db.productDao.getAllProducts(),
+              future: db.productDao.getAllProductsIncludingCustody(),
               builder: (context, prodSnap) {
                 final pMap = {for (var p in prodSnap.data ?? <Product>[]) p.id: p};
                 final oMap = {for (var o in orders) o.id: o};
@@ -572,7 +572,7 @@ class _MaterialConsumptionTab extends StatelessWidget {
           );
         }
         return FutureBuilder<List<Product>>(
-          future: db.productDao.getAllProducts(),
+          future: db.productDao.getAllProductsIncludingCustody(),
           builder: (context, prodSnap) {
             final prodMap = {for (var p in (prodSnap.data ?? <Product>[])) p.id: p};
             final Map<int, List<InventoryMovement>> grouped = {};
@@ -681,7 +681,7 @@ class _ScrapReportTab extends StatelessWidget {
         }
 
         return FutureBuilder<List<Product>>(
-          future: db.productDao.getAllProducts(),
+          future: db.productDao.getAllProductsIncludingCustody(),
           builder: (context, prodSnap) {
             final prodMap = <int, Product>{
               for (final p in prodSnap.data ?? <Product>[]) p.id: p,

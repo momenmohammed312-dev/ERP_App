@@ -358,10 +358,11 @@ class _MoDetailScreenState extends State<MoDetailScreen> {
             final bomYield = _bom?.yieldQuantity ?? 1;
             final factor = bomYield > 0 ? mo.plannedQuantity / bomYield : mo.plannedQuantity;
             final waste = item.wastePercentageOverride ?? _bom?.wastePercentage ?? 0;
-            final req = item.quantityRequired * factor * (1 + waste / 100);
+            final rawReq = item.quantityRequired * factor * (1 + waste / 100);
+            final roundedReq = double.parse(rawReq.toStringAsFixed(3));
             return {
               'name': prod.name,
-              'quantityRequired': req,
+              'quantityRequired': roundedReq,
               'unit': prod.unit ?? 'قطعة',
               'available': prod.quantity,
             };
