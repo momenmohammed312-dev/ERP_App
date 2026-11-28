@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -380,6 +382,74 @@ class SettingsService {
       await prefs.remove(_smartAnalyticsGeminiApiKey);
     } else {
       await prefs.setString(_smartAnalyticsGeminiApiKey, key.trim());
+    }
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // Local HR REST API & Snapshot Cache
+  // ─────────────────────────────────────────────────────────────────────────
+  static const _localHrApiEnabledKey = 'local_hr_api_enabled';
+  static const _localHrApiPortKey = 'local_hr_api_port';
+  static const _localHrApiKeyKey = 'local_hr_api_key';
+  static const _localHrSnapshotDirKey = 'local_hr_snapshot_dir';
+
+  static Future<bool> isLocalHrApiEnabled({bool defaultValue = false}) async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_localHrApiEnabledKey) ?? defaultValue;
+  }
+
+  static Future<void> setLocalHrApiEnabled(bool enabled) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_localHrApiEnabledKey, enabled);
+  }
+
+  static Future<int> getLocalHrApiPort() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getInt(_localHrApiPortKey) ?? 47821;
+  }
+
+  static Future<void> setLocalHrApiPort(int port) async {
+    final prefs = await SharedPreferences.getInstance();
+    final safePort = port < 1024 ? 1024 : (port > 65535 ? 65535 : port);
+    await prefs.setInt(_localHrApiPortKey, safePort);
+  }
+
+  static Future<String> getOrCreateLocalHrApiKey() async {
+    final prefs = await SharedPreferences.getInstance();
+    final stored = prefs.getString(_localHrApiKeyKey);
+    if (stored != null && stored.trim().isNotEmpty) return stored.trim();
+    final key = _generateLocalHrApiKey();
+    await prefs.setString(_localHrApiKeyKey, key);
+    return key;
+  }
+
+  static Future<String> regenerateLocalHrApiKey() async {
+    final prefs = await SharedPreferences.getInstance();
+    final key = _generateLocalHrApiKey();
+    await prefs.setString(_localHrApiKeyKey, key);
+    return key;
+  }
+
+  static String _generateLocalHrApiKey() {
+    final random = Random.secure();
+    return List<int>.generate(32, (_) => random.nextInt(256))
+        .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+        .join();
+  }
+
+  static Future<String?> getLocalHrSnapshotDir() async {
+    final prefs = await SharedPreferences.getInstance();
+    final dir = prefs.getString(_localHrSnapshotDirKey);
+    if (dir == null || dir.trim().isEmpty) return null;
+    return dir.trim();
+  }
+
+  static Future<void> setLocalHrSnapshotDir(String? dir) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (dir == null || dir.trim().isEmpty) {
+      await prefs.remove(_localHrSnapshotDirKey);
+    } else {
+      await prefs.setString(_localHrSnapshotDirKey, dir.trim());
     }
   }
 }

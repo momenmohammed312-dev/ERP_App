@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/database/app_database.dart';
 import '../../core/provider/app_database_provider.dart';
@@ -14,6 +14,7 @@ import 'staff_form_page.dart';
 import '../../core/database/dao/staff_management_dao.dart';
 import '../../services/staff_management_service.dart';
 import '../../core/provider/auth_provider.dart';
+import 'staff_reports_center_page.dart';
 
 class StaffDetailsPage extends ConsumerStatefulWidget {
   final Staff staff;
@@ -65,7 +66,17 @@ class _StaffDetailsPageState extends ConsumerState<StaffDetailsPage>
         foregroundColor: context.textPrimary,
         elevation: 0,
         actions: [
+
           IconButton(
+            icon: Icon(Icons.assessment_outlined, color: primary),
+            tooltip: 'تقرير الموظف الشامل',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => StaffReportsCenterPage(initialStaffId: widget.staff.staffId),
+              ),
+            ),
+          ),          IconButton(
             icon: Icon(Icons.fingerprint, color: isDark ? MadarColors.info : MadarColors.lightPrimary),
             onPressed: () async {
               await Navigator.push(
@@ -609,3 +620,5 @@ class _StaffDetailsPageState extends ConsumerState<StaffDetailsPage>
     }
   }
 }
+
+

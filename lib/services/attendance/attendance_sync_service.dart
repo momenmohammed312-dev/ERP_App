@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' as io;
 import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
@@ -7,8 +8,10 @@ import 'package:uuid/uuid.dart';
 import 'package:pos_offline_desktop/core/database/app_database.dart';
 import 'package:pos_offline_desktop/core/database/dao/attendance_device_dao.dart';
 import 'package:pos_offline_desktop/core/database/dao/staff_management_dao.dart';
+import 'package:pos_offline_desktop/core/services/settings_service.dart';
 import 'attendance_calculation_engine.dart';
 import 'attendance_source.dart';
+import 'local_hr_api_server.dart';
 import 'zkteco/zkteco_client.dart';
 import 'zkteco_tcp_attendance_source.dart';
 
@@ -444,6 +447,15 @@ class AttendanceSyncService {
           lastSyncAt: newSyncAt,
           status: syncStatus,
         );
+        try {
+          final activeServer = LocalHrApiServer.activeInstance;
+          if (activeServer != null) {
+            final snapshotDir = await SettingsService.getLocalHrSnapshotDir();
+            if (snapshotDir != null && snapshotDir.isNotEmpty) {
+              await activeServer.writeSnapshots(io.Directory(snapshotDir));
+            }
+          }
+        } catch (_) {}
       } catch (e) {
         error = _friendlySyncError(e, device);
         await _deviceDao.updateDeviceSyncState(

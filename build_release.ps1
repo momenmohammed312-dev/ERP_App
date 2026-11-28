@@ -6,18 +6,28 @@
 # never ship a build with sync or licensing silently broken.
 #
 # Usage (from repo root):
-#   .\build_release.ps1               # Standard licensed build (requires activation)
-#   .\build_release.ps1 -FreeVersion  # Free/Pre-activated build (bypasses activation screen)
-#   .\build_release.ps1 -TrialDays 7  # Time-limited 7-day trial build (locks on expiry, upgradeable)
+#   .\build_release.ps1                                   # Standard licensed base build
+#   .\build_release.ps1 -FreeVersion                      # Free/Pre-activated build
+#   .\build_release.ps1 -TrialDays 7                      # 7-day trial build
+#   .\build_release.ps1 -Flavor hr -DisableCloudSync      # Standalone HR build with Supabase sync disabled
+#   .\build_release.ps1 -SecretsFile clients\a.local.json # Isolated per-client secrets
 
 param(
     [switch]$FreeVersion,
-    [int]$TrialDays = 0
+    [int]$TrialDays = 0,
+    [ValidateSet('base', 'vegetable', 'clothing', 'hr', 'all')]
+    [string]$Flavor = 'base',
+    [string]$SecretsFile = '',
+    [switch]$DisableCloudSync
 )
 
 $ErrorActionPreference = 'Stop'
 $ProjectRoot = (Get-Location).Path
-$SecretsFile = Join-Path $ProjectRoot 'build_secrets.local.json'
+if ([string]::IsNullOrWhiteSpace($SecretsFile)) {
+    $SecretsFile = Join-Path $ProjectRoot 'build_secrets.local.json'
+} elseif (-not [System.IO.Path]::IsPathRooted($SecretsFile)) {
+    $SecretsFile = Join-Path $ProjectRoot $SecretsFile
+}
 
 # ────────────────────────────────────────────────────────────────────────────
 # 0) Secrets file guard
@@ -44,7 +54,12 @@ if (-not (Test-Path -LiteralPath $SecretsFile)) {
 
 $secrets = Get-Content -LiteralPath $SecretsFile -Raw | ConvertFrom-Json
 
-foreach ($key in @('SUPABASE_URL', 'SUPABASE_ANON_KEY', 'LICENSE_SECRET_KEY', 'LICENSE_PUBLIC_KEY')) {
+$requiredKeys = @('LICENSE_SECRET_KEY', 'LICENSE_PUBLIC_KEY')
+if (-not $DisableCloudSync) {
+    $requiredKeys = @('SUPABASE_URL', 'SUPABASE_ANON_KEY') + $requiredKeys
+}
+
+foreach ($key in $requiredKeys) {
     $val = $secrets.$key
     if ([string]::IsNullOrEmpty($val) -or $val -eq 'PLACEHOLDER_REPLACE_WITH_PRODUCTION_SECRET' -or $val -eq 'CHANGE_ME') {
         Write-Host "[ABORT] $key in $SecretsFile is empty or still a placeholder." -ForegroundColor Red
@@ -52,6 +67,9 @@ foreach ($key in @('SUPABASE_URL', 'SUPABASE_ANON_KEY', 'LICENSE_SECRET_KEY', 'L
         exit 1
     }
 }
+
+$supabaseUrl = if ($DisableCloudSync) { '' } else { [string]$secrets.SUPABASE_URL }
+$supabaseAnonKey = if ($DisableCloudSync) { '' } else { [string]$secrets.SUPABASE_ANON_KEY }
 
 # ────────────────────────────────────────────────────────────────────────────
 # 1) Read current version from pubspec.yaml
@@ -72,7 +90,7 @@ $appVersion = ($versionLine.Line -replace '^version:\s*', '').Trim()
 # ────────────────────────────────────────────────────────────────────────────
 # 2) Build
 # ────────────────────────────────────────────────────────────────────────────
-Write-Host "=== Building release v$appVersion ===" -ForegroundColor Cyan
+Write-Host "=== Building release v$appVersion (Flavor: $Flavor) ===" -ForegroundColor Cyan
 
 # Robust defensive extraction for LICENSE_PUBLIC_KEY
 $rawKey = if ($secrets.LICENSE_PUBLIC_KEY.value) {
@@ -87,16 +105,31 @@ if (-not $publicKeyPem.StartsWith('-----BEGIN PUBLIC KEY-----')) {
     exit 1
 }
 
+$entryPoint = if ($Flavor -eq 'base') { 'lib/main.dart' } else { "lib/main_$Flavor.dart" }
+if (-not (Test-Path -LiteralPath (Join-Path $ProjectRoot $entryPoint))) {
+    Write-Host "[ABORT] Entry point '$entryPoint' not found for flavor '$Flavor'." -ForegroundColor Red
+    exit 1
+}
+
 $buildArgs = @(
     'build', 'windows', '--release',
-    "--dart-define=SUPABASE_URL=$($secrets.SUPABASE_URL)",
-    "--dart-define=SUPABASE_ANON_KEY=$($secrets.SUPABASE_ANON_KEY)",
+    '-t', $entryPoint,
+    "--dart-define=FLAVOR=$Flavor",
+    "--dart-define=SUPABASE_URL=$supabaseUrl",
+    "--dart-define=SUPABASE_ANON_KEY=$supabaseAnonKey",
     "--dart-define=LICENSE_SECRET_KEY=$($secrets.LICENSE_SECRET_KEY)",
     "--dart-define=LICENSE_PUBLIC_KEY=$publicKeyPem",
     # Customer release gate: Smart Analytics & Smart Notifications are hidden.
     # Unconditional - it must NOT depend on -FreeVersion or any other flag.
     '--dart-define=ENABLE_SMART_ANALYTICS=false'
 )
+
+if ($DisableCloudSync) {
+    Write-Host '[MODE] Cloud Sync (Supabase): DISABLED (isolated offline/local build)' -ForegroundColor Yellow
+} else {
+    $syncHost = try { ([Uri]$supabaseUrl).Host } catch { 'configured' }
+    Write-Host "[MODE] Cloud Sync (Supabase): ENABLED (host: $syncHost)" -ForegroundColor Cyan
+}
 
 if ($TrialDays -gt 0) {
     Write-Host ">>> [MODE] TRIAL VERSION ($TrialDays days - hard expiry, upgradeable via .madarlicense or online key) <<<" -ForegroundColor Yellow

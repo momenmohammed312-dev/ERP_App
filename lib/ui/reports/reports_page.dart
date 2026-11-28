@@ -1,4 +1,4 @@
-import 'package:pos_offline_desktop/core/platform/platform_utils.dart';
+﻿import 'package:pos_offline_desktop/core/platform/platform_utils.dart';
 import 'package:flutter/material.dart';
 import 'package:gap/gap.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -13,6 +13,8 @@ import 'package:pos_offline_desktop/ui/reports/widgets/sales_report_tab.dart';
 import 'package:pos_offline_desktop/ui/reports/widgets/purchases_report_tab.dart';
 import 'package:pos_offline_desktop/screens/reports/supplier_report_screen.dart';
 import 'package:pos_offline_desktop/ui/reports/widgets/staff_expenses_report.dart';
+import 'package:pos_offline_desktop/ui/staff/attendance_reports_page.dart';
+import 'package:pos_offline_desktop/ui/staff/staff_reports_center_page.dart';
 import 'package:pos_offline_desktop/ui/reports/widgets/purchase_by_product_report.dart';
 import 'package:pos_offline_desktop/ui/reports/widgets/daily_report_page.dart';
 import 'package:pos_offline_desktop/ui/analytics/consolidated_accounts_screen.dart';
@@ -918,6 +920,30 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
               MaterialPageRoute(builder: (_) => StaffExpensesReport(db: db)),
             ),
       },
+      if (AppFeatures.hasStaffModule) ...[
+        {
+          'title': 'مركز تقارير الموظفين الشامل',
+          'desc': 'تقرير شامل للرواتب والحضور والانصراف والسلف والأذونات والملف الفردي',
+          'icon': Icons.assessment_outlined,
+          'color': const Color(0xFF10B981),
+          'onTap': () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => const StaffReportsCenterPage(),
+                ),
+              ),
+        },
+        {
+          'title': 'تقارير الحضور والانصراف',
+          'desc': 'التقرير العام والفردي وتحليلات البصمة والالتزام',
+          'icon': Icons.analytics_outlined,
+          'color': const Color(0xFF0EA5E9),
+          'onTap': () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => const AttendanceReportsPage(),
+                ),
+              ),
+        },
+      ],
       {
         'title': 'المشتريات حسب المورد',
         'desc': 'كشف حسابات الموردين وحجم التوريد لكل مورد',
@@ -1062,3 +1088,4 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
     );
   }
 }
+

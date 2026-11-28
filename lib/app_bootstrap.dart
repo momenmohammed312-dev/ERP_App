@@ -10,7 +10,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'package:pos_offline_desktop/core/config/app_flavor.dart';
+import 'package:pos_offline_desktop/core/config/app_features.dart';
 import 'package:pos_offline_desktop/config/license_config.dart';
+import 'package:pos_offline_desktop/core/services/settings_service.dart';
 import 'package:pos_offline_desktop/core/provider/app_database_provider.dart';
 import 'package:pos_offline_desktop/core/provider/license_provider.dart';
 import 'package:pos_offline_desktop/core/router/go_router.dart';
@@ -27,7 +29,11 @@ import 'package:pos_offline_desktop/services/user_session_service.dart';
 import 'package:pos_offline_desktop/services/integrity_checker.dart';
 import 'package:pos_offline_desktop/services/enhanced_backup_service.dart';
 import 'package:pos_offline_desktop/services/secure_license_storage.dart';
+import 'package:pos_offline_desktop/services/license_entitlement.dart';
 import 'package:pos_offline_desktop/core/services/periodic_license_validator.dart';
+import 'package:pos_offline_desktop/services/attendance/attendance_report_service.dart';
+import 'package:pos_offline_desktop/services/attendance/local_hr_api_server.dart';
+import 'package:pos_offline_desktop/services/staff/staff_reports_center_service.dart';
 
 import 'package:pos_offline_desktop/screens/license/activation_screen.dart';
 import 'package:pos_offline_desktop/screens/license/activation_success_screen.dart';
@@ -114,6 +120,34 @@ Future<void> bootstrapApp({Flavor? flavor}) async {
   await guard('EnhancedAutoBackupService', () async {
     EnhancedAutoBackupService.start();
   });
+
+  if (!kIsWeb &&
+      (io.Platform.isWindows ||
+          io.Platform.isMacOS ||
+          io.Platform.isLinux)) {
+    await guard('LocalHrApiServer', () async {
+      final enabled = await SettingsService.isLocalHrApiEnabled(
+        defaultValue: AppFeatures.isHrOnly,
+      );
+      if (!enabled ||
+          !(AppFeatures.isHrOnly ||
+              LicenseEntitlement.instance.grants('api_access'))) {
+        return;
+      }
+      final port = await SettingsService.getLocalHrApiPort();
+      final apiKey = await SettingsService.getOrCreateLocalHrApiKey();
+      final server = LocalHrApiServer(
+        AttendanceReportService(db.staffManagementDao),
+        apiKeyProvider: SettingsService.getOrCreateLocalHrApiKey,
+        staffReportsService: StaffReportsCenterService(db),
+      );
+      await server.start(port: port, apiKey: apiKey);
+      final snapshotDir = await SettingsService.getLocalHrSnapshotDir();
+      if (snapshotDir != null && snapshotDir.isNotEmpty) {
+        await server.writeSnapshots(io.Directory(snapshotDir));
+      }
+    });
+  }
 
   // Multi-device sync (local-first → Supabase): initialize the client once and
   // start the background outbox flush. Guarded so a missing/placeholder

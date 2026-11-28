@@ -117,6 +117,29 @@ class StaffManagementDao extends DatabaseAccessor<AppDatabase>
         .get();
   }
 
+  Future<List<Attendance>> getAttendanceByDateRange(
+    DateTime startDate,
+    DateTime endDate,
+  ) {
+    final startDay = DateTime(startDate.year, startDate.month, startDate.day);
+    final endExclusive = DateTime(
+      endDate.year,
+      endDate.month,
+      endDate.day,
+    ).add(const Duration(days: 1));
+    return (select(attendanceTable)
+          ..where(
+            (a) =>
+                a.date.isBiggerOrEqualValue(startDay) &
+                a.date.isSmallerThanValue(endExclusive),
+          )
+          ..orderBy([
+            (a) => OrderingTerm.asc(a.date),
+            (a) => OrderingTerm.asc(a.staffId),
+          ]))
+        .get();
+  }
+
   Future<void> addAttendance(AttendanceTableCompanion entry) {
     final localDate = entry.date.value.toLocal();
     return into(attendanceTable).insert(
@@ -406,4 +429,103 @@ class StaffManagementDao extends DatabaseAccessor<AppDatabase>
 
   Future<void> addPerformanceReview(PerformanceReviewsCompanion entry) =>
       into(performanceReviews).insert(entry);
+
+  // READ-ONLY BATCH QUERIES FOR STAFF REPORTS
+
+  Future<List<Payroll>> getPayrollsByDateRange(
+    DateTime startDate,
+    DateTime endDate,
+  ) {
+    final startDay = DateTime(startDate.year, startDate.month, startDate.day);
+    final endExclusive = DateTime(
+      endDate.year,
+      endDate.month,
+      endDate.day,
+    ).add(const Duration(days: 1));
+    return (select(payrollTable)
+          ..where(
+            (p) =>
+                p.status.equals('cancelled').not() &
+                p.periodEnd.isBiggerOrEqualValue(startDay) &
+                p.periodStart.isSmallerThanValue(endExclusive),
+          )
+          ..orderBy([
+            (p) => OrderingTerm.asc(p.periodStart),
+            (p) => OrderingTerm.asc(p.staffId),
+          ]))
+        .get();
+  }
+
+  Future<List<StaffAdvance>> getAdvancesByDateRange(
+    DateTime startDate,
+    DateTime endDate,
+  ) {
+    final startDay = DateTime(startDate.year, startDate.month, startDate.day);
+    final endExclusive = DateTime(
+      endDate.year,
+      endDate.month,
+      endDate.day,
+    ).add(const Duration(days: 1));
+    return (select(staffAdvances)
+          ..where(
+            (a) =>
+                (a.requestDate.isBiggerOrEqualValue(startDay) &
+                    a.requestDate.isSmallerThanValue(endExclusive)) |
+                (a.paymentDate.isNotNull() &
+                    a.paymentDate.isBiggerOrEqualValue(startDay) &
+                    a.paymentDate.isSmallerThanValue(endExclusive)),
+          )
+          ..orderBy([
+            (a) => OrderingTerm.desc(a.requestDate),
+            (a) => OrderingTerm.desc(a.id),
+          ]))
+        .get();
+  }
+
+  Future<List<StaffAdvance>> getAllAdvances() => (select(staffAdvances)
+        ..orderBy([
+          (a) => OrderingTerm.desc(a.requestDate),
+          (a) => OrderingTerm.desc(a.id),
+        ]))
+      .get();
+
+  Future<List<Vacation>> getVacationsByDateRange(
+    DateTime startDate,
+    DateTime endDate,
+  ) {
+    final startDay = DateTime(startDate.year, startDate.month, startDate.day);
+    final endExclusive = DateTime(
+      endDate.year,
+      endDate.month,
+      endDate.day,
+    ).add(const Duration(days: 1));
+    return (select(vacations)
+          ..where(
+            (v) =>
+                v.endDate.isBiggerOrEqualValue(startDay) &
+                v.startDate.isSmallerThanValue(endExclusive),
+          )
+          ..orderBy([(v) => OrderingTerm.desc(v.startDate)]))
+        .get();
+  }
+
+  Future<List<RewardPenalty>> getRewardsPenaltiesByDateRange(
+    DateTime startDate,
+    DateTime endDate,
+  ) {
+    final startDay = DateTime(startDate.year, startDate.month, startDate.day);
+    final endExclusive = DateTime(
+      endDate.year,
+      endDate.month,
+      endDate.day,
+    ).add(const Duration(days: 1));
+    return (select(rewardsPenalties)
+          ..where(
+            (r) =>
+                r.effectiveDate.isBiggerOrEqualValue(startDay) &
+                r.effectiveDate.isSmallerThanValue(endExclusive),
+          )
+          ..orderBy([(r) => OrderingTerm.desc(r.effectiveDate)]))
+        .get();
+  }
 }

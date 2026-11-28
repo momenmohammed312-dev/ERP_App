@@ -1,4 +1,4 @@
-import '../../core/platform/platform_utils.dart';
+﻿import '../../core/platform/platform_utils.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:drift/drift.dart' as drift;
@@ -12,6 +12,8 @@ import 'device_management_page.dart';
 import 'unmatched_attendance_page.dart';
 import 'attendance_settings_page.dart';
 import 'batch_payroll_slips_page.dart';
+import 'attendance_reports_page.dart';
+import 'staff_reports_center_page.dart';
 
 class EmployeeDashboardPage extends ConsumerStatefulWidget {
   const EmployeeDashboardPage({super.key});
@@ -625,6 +627,38 @@ class _EmployeeDashboardPageState
               ),
             ],
           ),
+                    const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _buildActionBtn(
+                  'مركز تقارير الموظفين',
+                  Icons.assessment_outlined,
+                  const Color(0xFF10B981),
+                  () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const StaffReportsCenterPage(),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _buildActionBtn(
+                  'تقارير الحضور والانصراف',
+                  Icons.analytics_outlined,
+                  const Color(0xFF0EA5E9),
+                  () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const AttendanceReportsPage(),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );
@@ -830,3 +864,5 @@ class _SectionListSheetState extends State<_SectionListSheet> {
     );
   }
 }
+
+

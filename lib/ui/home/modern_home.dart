@@ -16,6 +16,7 @@ import 'package:pos_offline_desktop/ui/home/widgets/suppliers_widget.dart';
 import 'package:pos_offline_desktop/ui/reports/reports_page.dart';
 import 'package:pos_offline_desktop/ui/invoice/widgets/enhanced_new_invoice_page.dart';
 import 'package:pos_offline_desktop/ui/staff/employee_dashboard_page.dart';
+import 'package:pos_offline_desktop/ui/staff/staff_reports_center_page.dart';
 import 'package:pos_offline_desktop/ui/custody/custody_page.dart';
 import 'package:pos_offline_desktop/ui/setting/settings.dart';
 import 'package:pos_offline_desktop/core/provider/smart_advisor_provider.dart';
@@ -32,8 +33,9 @@ class ModernHomeScreen extends ConsumerStatefulWidget {
   final AppDatabase db;
   const ModernHomeScreen({super.key, required this.db});
 
-  /// Dynamic tab count based on platform (7 on mobile, 8 on desktop when all modules enabled).
+  /// Dynamic tab count based on flavor & platform (2 in HR-only, 7 on mobile, 8 on desktop when all modules enabled).
   static int get tabCount {
+    if (AppFeatures.isHrOnly) return 2;
     int count = 5; // Dashboard, Products, Customers, Cash, Reports
     if (AppFeatures.hasSuppliersModule) {
       count++;
@@ -56,11 +58,14 @@ class ModernHomeScreen extends ConsumerStatefulWidget {
   /// Index of the Suppliers tab (3 on both desktop and mobile).
   static int get suppliersTabIndex => 3;
 
-  /// Index of the Staff tab (null on mobile, 4 on desktop when enabled).
-  static int? get staffTabIndex =>
-      (!AppFeatures.hasStaffModule || PlatformUtils.hidesStaffFeaturesOnMobile)
-      ? null
-      : 4;
+  /// Index of the Staff tab (0 in HR-only, null on mobile, 4 on desktop when enabled).
+  static int? get staffTabIndex {
+    if (AppFeatures.isHrOnly) return 0;
+    return (!AppFeatures.hasStaffModule ||
+            PlatformUtils.hidesStaffFeaturesOnMobile)
+        ? null
+        : 4;
+  }
 
   /// Index of the Custody tab (4 on mobile, 5 on desktop when preceding enabled).
   static int get custodyTabIndex {
@@ -74,6 +79,7 @@ class ModernHomeScreen extends ConsumerStatefulWidget {
 
   /// Index of the Cashier tab (5 on mobile, 6 on desktop when preceding enabled).
   static int get cashierTabIndex {
+    if (AppFeatures.isHrOnly) return 0;
     int index = 3; // after Dashboard(0), Products(1), Customers(2)
     if (AppFeatures.hasSuppliersModule) {
       index++;
@@ -88,10 +94,27 @@ class ModernHomeScreen extends ConsumerStatefulWidget {
   }
 
   /// Index of the Reports tab.
-  static int get reportsTabIndex => cashierTabIndex + 1;
+  static int get reportsTabIndex =>
+      AppFeatures.isHrOnly ? 1 : cashierTabIndex + 1;
 
   /// Returns the list of tabs formatted for [ModernHomeScreen].
   static List<Tab> buildTabs(AppLocalizations l10n) {
+    if (AppFeatures.isHrOnly) {
+      return const <Tab>[
+        Tab(
+          icon: Icon(Icons.badge_outlined, size: 18),
+          text: 'الموظفين',
+          iconMargin: EdgeInsets.only(bottom: 2),
+          height: 48,
+        ),
+        Tab(
+          icon: Icon(Icons.assessment_outlined, size: 18),
+          text: 'تقارير الموظفين',
+          iconMargin: EdgeInsets.only(bottom: 2),
+          height: 48,
+        ),
+      ];
+    }
     return <Tab>[
       // Index 0
       Tab(
@@ -231,7 +254,18 @@ class _ModernHomeScreenState extends ConsumerState<ModernHomeScreen>
 
     final tabs = ModernHomeScreen.buildTabs(l10n);
 
-    final tabViews = <Widget>[
+    final tabViews = AppFeatures.isHrOnly
+        ? <Widget>[
+            FeatureGuard(
+              featureName: 'staff_management',
+              child: const EmployeeDashboardPage(),
+            ),
+            FeatureGuard(
+              featureName: 'attendance',
+              child: const StaffReportsCenterPage(),
+            ),
+          ]
+        : <Widget>[
       // Control Panel - Financial KPIs + Quick Action Strip
       Padding(
         padding: EdgeInsets.symmetric(

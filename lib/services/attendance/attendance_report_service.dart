@@ -1,0 +1,675 @@
+import 'package:pos_offline_desktop/core/database/app_database.dart';
+import 'package:pos_offline_desktop/core/database/dao/staff_management_dao.dart';
+
+/// One attendance day as it appears in an employee report.
+class AttendanceDayEntry {
+  const AttendanceDayEntry({
+    required this.date,
+    this.checkInTime,
+    this.checkOutTime,
+    required this.status,
+    required this.workingHours,
+    required this.lateMinutes,
+    required this.overtimeHours,
+    required this.excused,
+    required this.excusedHours,
+    required this.permissionHours,
+    this.source,
+    this.notes,
+  });
+
+  final String date;
+  final DateTime? checkInTime;
+  final DateTime? checkOutTime;
+  final String status;
+  final double workingHours;
+  final int lateMinutes;
+  final double overtimeHours;
+  final bool excused;
+  final double excusedHours;
+  final double permissionHours;
+  final String? source;
+  final String? notes;
+
+  Map<String, dynamic> toJson() => {
+    'date': date,
+    'checkInTime': checkInTime?.toIso8601String(),
+    'checkOutTime': checkOutTime?.toIso8601String(),
+    'status': status,
+    'workingHours': workingHours,
+    'lateMinutes': lateMinutes,
+    'overtimeHours': overtimeHours,
+    'excused': excused,
+    'excusedHours': excusedHours,
+    'permissionHours': permissionHours,
+    'source': source,
+    'notes': notes,
+  };
+}
+
+/// Aggregated figures for one employee over the requested period.
+class EmployeeAttendanceSummary {
+  const EmployeeAttendanceSummary({
+    required this.staffId,
+    required this.staffName,
+    required this.department,
+    required this.position,
+    required this.totalDaysInRange,
+    required this.recordedDays,
+    required this.presentDays,
+    required this.lateDays,
+    required this.absentDays,
+    required this.leaveDays,
+    required this.excusedDays,
+    required this.totalWorkingHours,
+    required this.totalOvertimeHours,
+    required this.totalLateMinutes,
+    required this.totalExcusedHours,
+    required this.totalPermissionHours,
+    required this.attendanceRatePercent,
+  });
+
+  final String staffId;
+  final String staffName;
+  final String? department;
+  final String position;
+  final int totalDaysInRange;
+  final int recordedDays;
+  final int presentDays;
+  final int lateDays;
+  final int absentDays;
+  final int leaveDays;
+  final int excusedDays;
+  final double totalWorkingHours;
+  final double totalOvertimeHours;
+  final int totalLateMinutes;
+  final double totalExcusedHours;
+  final double totalPermissionHours;
+  final double attendanceRatePercent;
+
+  Map<String, dynamic> toJson() => {
+    'staffId': staffId,
+    'staffName': staffName,
+    'department': department,
+    'position': position,
+    'totalDaysInRange': totalDaysInRange,
+    'recordedDays': recordedDays,
+    'presentDays': presentDays,
+    'lateDays': lateDays,
+    'absentDays': absentDays,
+    'leaveDays': leaveDays,
+    'excusedDays': excusedDays,
+    'totalWorkingHours': totalWorkingHours,
+    'totalOvertimeHours': totalOvertimeHours,
+    'totalLateMinutes': totalLateMinutes,
+    'totalExcusedHours': totalExcusedHours,
+    'totalPermissionHours': totalPermissionHours,
+    'attendanceRatePercent': attendanceRatePercent,
+  };
+}
+
+/// Detailed per-day report for a single employee.
+class EmployeeAttendanceReport {
+  const EmployeeAttendanceReport({
+    required this.employee,
+    required this.fromDate,
+    required this.toDate,
+    required this.generatedAt,
+    required this.summary,
+    required this.entries,
+  });
+
+  final Map<String, dynamic> employee;
+  final String fromDate;
+  final String toDate;
+  final DateTime generatedAt;
+  final EmployeeAttendanceSummary summary;
+  final List<AttendanceDayEntry> entries;
+
+  Map<String, dynamic> toJson() => {
+    'employee': Map<String, dynamic>.from(employee),
+    'fromDate': fromDate,
+    'toDate': toDate,
+    'generatedAt': generatedAt.toIso8601String(),
+    'summary': summary.toJson(),
+    'entries': entries.map((entry) => entry.toJson()).toList(),
+  };
+}
+
+/// A ranked employee with the numeric value used for the ranking.
+class AttendanceRankingItem {
+  const AttendanceRankingItem({
+    required this.staffId,
+    required this.staffName,
+    required this.department,
+    required this.value,
+  });
+
+  final String staffId;
+  final String staffName;
+  final String? department;
+  final double value;
+
+  Map<String, dynamic> toJson() => {
+    'staffId': staffId,
+    'staffName': staffName,
+    'department': department,
+    'value': value,
+  };
+}
+
+/// Company-wide aggregates and rankings for a reporting period.
+class AttendanceAnalytics {
+  const AttendanceAnalytics({
+    required this.totalActiveStaff,
+    required this.totalRecordedDays,
+    required this.totalPresentDays,
+    required this.totalLateDays,
+    required this.totalAbsentDays,
+    required this.totalLeaveDays,
+    required this.totalExcusedDays,
+    required this.totalWorkingHours,
+    required this.totalOvertimeHours,
+    required this.totalLateMinutes,
+    required this.averageAttendanceRatePercent,
+    required this.topCompliantEmployees,
+    required this.mostLateEmployees,
+    required this.mostAbsentEmployees,
+  });
+
+  final int totalActiveStaff;
+  final int totalRecordedDays;
+  final int totalPresentDays;
+  final int totalLateDays;
+  final int totalAbsentDays;
+  final int totalLeaveDays;
+  final int totalExcusedDays;
+  final double totalWorkingHours;
+  final double totalOvertimeHours;
+  final int totalLateMinutes;
+  final double averageAttendanceRatePercent;
+  final List<AttendanceRankingItem> topCompliantEmployees;
+  final List<AttendanceRankingItem> mostLateEmployees;
+  final List<AttendanceRankingItem> mostAbsentEmployees;
+
+  Map<String, dynamic> toJson() => {
+    'totalActiveStaff': totalActiveStaff,
+    'totalRecordedDays': totalRecordedDays,
+    'totalPresentDays': totalPresentDays,
+    'totalLateDays': totalLateDays,
+    'totalAbsentDays': totalAbsentDays,
+    'totalLeaveDays': totalLeaveDays,
+    'totalExcusedDays': totalExcusedDays,
+    'totalWorkingHours': totalWorkingHours,
+    'totalOvertimeHours': totalOvertimeHours,
+    'totalLateMinutes': totalLateMinutes,
+    'averageAttendanceRatePercent': averageAttendanceRatePercent,
+    'topCompliantEmployees':
+        topCompliantEmployees.map((item) => item.toJson()).toList(),
+    'mostLateEmployees': mostLateEmployees.map((item) => item.toJson()).toList(),
+    'mostAbsentEmployees':
+        mostAbsentEmployees.map((item) => item.toJson()).toList(),
+  };
+}
+
+/// General report containing one summary row per employee plus analytics.
+class GeneralAttendanceReport {
+  const GeneralAttendanceReport({
+    required this.fromDate,
+    required this.toDate,
+    required this.departmentFilter,
+    required this.statusFilter,
+    required this.generatedAt,
+    required this.analytics,
+    required this.employees,
+  });
+
+  final String fromDate;
+  final String toDate;
+  final String? departmentFilter;
+  final String? statusFilter;
+  final DateTime generatedAt;
+  final AttendanceAnalytics analytics;
+  final List<EmployeeAttendanceSummary> employees;
+
+  Map<String, dynamic> toJson() => {
+    'fromDate': fromDate,
+    'toDate': toDate,
+    'departmentFilter': departmentFilter,
+    'statusFilter': statusFilter,
+    'generatedAt': generatedAt.toIso8601String(),
+    'analytics': analytics.toJson(),
+    'employees': employees.map((employee) => employee.toJson()).toList(),
+  };
+}
+
+/// Builds individual and general attendance reports from a single shared
+/// classification path, so both outputs always agree.
+class AttendanceReportService {
+  AttendanceReportService(this._dao);
+
+  final StaffManagementDao _dao;
+
+  Future<EmployeeAttendanceReport?> generateEmployeeReport({
+    required String staffId,
+    required DateTime from,
+    required DateTime to,
+  }) async {
+    final fromDay = _day(from);
+    final toDay = _day(to);
+    _validateRange(fromDay, toDay);
+
+    final staff = await _dao.getStaffById(staffId);
+    if (staff == null || staff.status.toLowerCase() == 'deleted') {
+      return null;
+    }
+
+    final allRecords = await _dao.getAttendanceByDateRange(fromDay, toDay);
+    final records =
+        allRecords.where((record) => record.staffId == staffId).toList();
+
+    return EmployeeAttendanceReport(
+      employee: _employeeJson(staff),
+      fromDate: _formatDay(fromDay),
+      toDate: _formatDay(toDay),
+      generatedAt: DateTime.now(),
+      summary: _buildSummary(staff, records, fromDay, toDay),
+      entries: [
+        for (final record in records)
+          AttendanceDayEntry(
+            date: _formatDay(record.date),
+            checkInTime: record.checkInTime,
+            checkOutTime: record.checkOutTime,
+            status: record.status,
+            workingHours: _round2(record.workingHours),
+            lateMinutes: record.lateMinutes,
+            overtimeHours: _round2(record.overtimeHours),
+            excused: _isExcused(record),
+            excusedHours: _round2(record.excusedHours),
+            permissionHours: _round2(record.permissionHours),
+            source: record.source,
+            notes: record.notes,
+          ),
+      ],
+    );
+  }
+
+  Future<GeneralAttendanceReport> generateGeneralReport({
+    required DateTime from,
+    required DateTime to,
+    String? department,
+    String? statusFilter,
+    bool activeOnly = true,
+  }) async {
+    final fromDay = _day(from);
+    final toDay = _day(to);
+    _validateRange(fromDay, toDay);
+
+    final departmentFilter = _normalizedFilter(department);
+    final normalizedStatusFilter = _normalizedFilter(statusFilter);
+
+    var staff = await _dao.getAllStaff();
+    if (activeOnly) {
+      staff =
+          staff
+              .where(
+                (s) => s.isActive && s.status.toLowerCase() == 'active',
+              )
+              .toList();
+    }
+    if (departmentFilter != null) {
+      final wanted = departmentFilter.toLowerCase();
+      staff =
+          staff
+              .where(
+                (s) => (s.department ?? '').trim().toLowerCase() == wanted,
+              )
+              .toList();
+    }
+
+    final allRecords = await _dao.getAttendanceByDateRange(fromDay, toDay);
+    final recordsByStaff = <String, List<Attendance>>{};
+    for (final record in allRecords) {
+      recordsByStaff.putIfAbsent(record.staffId, () => []).add(record);
+    }
+
+    final summaries = <EmployeeAttendanceSummary>[];
+    for (final member in staff) {
+      var records = recordsByStaff[member.staffId] ?? const <Attendance>[];
+      if (normalizedStatusFilter != null) {
+        records =
+            records
+                .where(
+                  (record) =>
+                      _matchesStatusFilter(record, normalizedStatusFilter),
+                )
+                .toList();
+      }
+      summaries.add(_buildSummary(member, records, fromDay, toDay));
+    }
+    summaries.sort((a, b) => a.staffId.compareTo(b.staffId));
+
+    return GeneralAttendanceReport(
+      fromDate: _formatDay(fromDay),
+      toDate: _formatDay(toDay),
+      departmentFilter: departmentFilter,
+      statusFilter: normalizedStatusFilter,
+      generatedAt: DateTime.now(),
+      analytics: _buildAnalytics(
+        summaries,
+        staff.where((s) => s.isActive && s.status.toLowerCase() == 'active').length,
+      ),
+      employees: summaries,
+    );
+  }
+
+  Future<GeneralAttendanceReport> generateTodayReport({
+    String? department,
+  }) {
+    final now = DateTime.now();
+    final today = _day(now);
+    return generateGeneralReport(from: today, to: today, department: department);
+  }
+
+  Future<List<String>> listDepartments() async {
+    final staff = await _dao.getAllStaff();
+    final departments = <String>{};
+    for (final member in staff) {
+      final department = (member.department ?? '').trim();
+      if (department.isNotEmpty) {
+        departments.add(department);
+      }
+    }
+    final sorted = departments.toList()..sort();
+    return sorted;
+  }
+
+  Future<({
+    List<Map<String, dynamic>> items,
+    int total,
+    int page,
+    int limit,
+    int totalPages,
+  })> listEmployeesForApi({
+    String status = 'active',
+    String? department,
+    int page = 1,
+    int limit = 50,
+  }) async {
+    final safePage = page < 1 ? 1 : page;
+    final safeLimit = limit < 1 ? 1 : (limit > 200 ? 200 : limit);
+    final normalizedStatus = status.trim().toLowerCase();
+    final departmentFilter = _normalizedFilter(department);
+
+    var staff = await _dao.getAllStaff();
+    if (normalizedStatus == 'active') {
+      staff =
+          staff
+              .where((s) => s.isActive && s.status.toLowerCase() == 'active')
+              .toList();
+    }
+    if (departmentFilter != null) {
+      final wanted = departmentFilter.toLowerCase();
+      staff =
+          staff
+              .where(
+                (s) => (s.department ?? '').trim().toLowerCase() == wanted,
+              )
+              .toList();
+    }
+    staff.sort((a, b) => a.staffId.compareTo(b.staffId));
+
+    final total = staff.length;
+    final totalPages = total == 0 ? 0 : (total + safeLimit - 1) ~/ safeLimit;
+    final start = (safePage - 1) * safeLimit;
+    final end = start + safeLimit;
+    final slice = start >= total
+        ? <Staff>[]
+        : staff.sublist(start, end > total ? total : end);
+
+    return (
+      items: [for (final member in slice) _employeeJson(member)],
+      total: total,
+      page: safePage,
+      limit: safeLimit,
+      totalPages: totalPages,
+    );
+  }
+
+  EmployeeAttendanceSummary _buildSummary(
+    Staff member,
+    List<Attendance> records,
+    DateTime fromDay,
+    DateTime toDay,
+  ) {
+    var presentDays = 0;
+    var lateDays = 0;
+    var absentDays = 0;
+    var leaveDays = 0;
+    var excusedDays = 0;
+    var workingHours = 0.0;
+    var overtimeHours = 0.0;
+    var lateMinutes = 0;
+    var excusedHours = 0.0;
+    var permissionHours = 0.0;
+
+    for (final record in records) {
+      final isAbsent = record.status == 'absent';
+      final isLeave = record.status == 'leave';
+      final isExcused = _isExcused(record);
+      final isLate =
+          record.status == 'late' ||
+          record.status == 'excused_late' ||
+          record.lateMinutes > 0;
+      final isPresent = !isAbsent && !isLeave;
+
+      if (isPresent) presentDays++;
+      if (isLate) lateDays++;
+      if (isAbsent) absentDays++;
+      if (isLeave) leaveDays++;
+      if (isExcused) excusedDays++;
+
+      workingHours += _safeDouble(record.workingHours);
+      overtimeHours += _safeDouble(record.overtimeHours);
+      lateMinutes += record.lateMinutes;
+      excusedHours += _safeDouble(record.excusedHours);
+      permissionHours += _safeDouble(record.permissionHours);
+    }
+
+    final denom = presentDays + absentDays;
+    final attendanceRate =
+        denom > 0 ? _round1((presentDays / denom) * 100.0) : 0.0;
+
+    return EmployeeAttendanceSummary(
+      staffId: member.staffId,
+      staffName: member.name,
+      department: member.department,
+      position: member.position,
+      totalDaysInRange:
+          toDay.isBefore(fromDay) ? 0 : toDay.difference(fromDay).inDays + 1,
+      recordedDays: records.length,
+      presentDays: presentDays,
+      lateDays: lateDays,
+      absentDays: absentDays,
+      leaveDays: leaveDays,
+      excusedDays: excusedDays,
+      totalWorkingHours: _round2(workingHours),
+      totalOvertimeHours: _round2(overtimeHours),
+      totalLateMinutes: lateMinutes,
+      totalExcusedHours: _round2(excusedHours),
+      totalPermissionHours: _round2(permissionHours),
+      attendanceRatePercent: attendanceRate,
+    );
+  }
+
+  AttendanceAnalytics _buildAnalytics(
+    List<EmployeeAttendanceSummary> summaries,
+    int totalActiveStaff,
+  ) {
+    var totalRecordedDays = 0;
+    var totalPresentDays = 0;
+    var totalLateDays = 0;
+    var totalAbsentDays = 0;
+    var totalLeaveDays = 0;
+    var totalExcusedDays = 0;
+    var workingHours = 0.0;
+    var overtimeHours = 0.0;
+    var lateMinutes = 0;
+    var rateSum = 0.0;
+
+    for (final summary in summaries) {
+      totalRecordedDays += summary.recordedDays;
+      totalPresentDays += summary.presentDays;
+      totalLateDays += summary.lateDays;
+      totalAbsentDays += summary.absentDays;
+      totalLeaveDays += summary.leaveDays;
+      totalExcusedDays += summary.excusedDays;
+      workingHours += summary.totalWorkingHours;
+      overtimeHours += summary.totalOvertimeHours;
+      lateMinutes += summary.totalLateMinutes;
+      rateSum += summary.attendanceRatePercent;
+    }
+
+    final compliant = List<EmployeeAttendanceSummary>.from(summaries)..sort((
+      a,
+      b,
+    ) {
+      final rate = b.attendanceRatePercent.compareTo(a.attendanceRatePercent);
+      if (rate != 0) return rate;
+      final present = b.presentDays.compareTo(a.presentDays);
+      if (present != 0) return present;
+      final late = a.totalLateMinutes.compareTo(b.totalLateMinutes);
+      if (late != 0) return late;
+      return a.staffId.compareTo(b.staffId);
+    });
+
+    final mostLate =
+        summaries.where((s) => s.totalLateMinutes > 0).toList()
+          ..sort((a, b) {
+            final minutes = b.totalLateMinutes.compareTo(a.totalLateMinutes);
+            if (minutes != 0) return minutes;
+            return a.staffId.compareTo(b.staffId);
+          });
+
+    final mostAbsent =
+        summaries.where((s) => s.absentDays > 0).toList()
+          ..sort((a, b) {
+            final absent = b.absentDays.compareTo(a.absentDays);
+            if (absent != 0) return absent;
+            return a.staffId.compareTo(b.staffId);
+          });
+
+    return AttendanceAnalytics(
+      totalActiveStaff: totalActiveStaff,
+      totalRecordedDays: totalRecordedDays,
+      totalPresentDays: totalPresentDays,
+      totalLateDays: totalLateDays,
+      totalAbsentDays: totalAbsentDays,
+      totalLeaveDays: totalLeaveDays,
+      totalExcusedDays: totalExcusedDays,
+      totalWorkingHours: _round2(workingHours),
+      totalOvertimeHours: _round2(overtimeHours),
+      totalLateMinutes: lateMinutes,
+      averageAttendanceRatePercent:
+          summaries.isEmpty ? 0.0 : _round1(rateSum / summaries.length),
+      topCompliantEmployees:
+          compliant.take(5).map(_rankingItemForCompliance).toList(),
+      mostLateEmployees: mostLate.take(5).map(_rankingItemForLate).toList(),
+      mostAbsentEmployees: mostAbsent.take(5).map(_rankingItemForAbsent).toList(),
+    );
+  }
+
+  AttendanceRankingItem _rankingItemForCompliance(
+    EmployeeAttendanceSummary summary,
+  ) => AttendanceRankingItem(
+    staffId: summary.staffId,
+    staffName: summary.staffName,
+    department: summary.department,
+    value: summary.attendanceRatePercent,
+  );
+
+  AttendanceRankingItem _rankingItemForLate(
+    EmployeeAttendanceSummary summary,
+  ) => AttendanceRankingItem(
+    staffId: summary.staffId,
+    staffName: summary.staffName,
+    department: summary.department,
+    value: summary.totalLateMinutes.toDouble(),
+  );
+
+  AttendanceRankingItem _rankingItemForAbsent(
+    EmployeeAttendanceSummary summary,
+  ) => AttendanceRankingItem(
+    staffId: summary.staffId,
+    staffName: summary.staffName,
+    department: summary.department,
+    value: summary.absentDays.toDouble(),
+  );
+
+  Map<String, dynamic> _employeeJson(Staff member) => {
+    'staffId': member.staffId,
+    'name': member.name,
+    'department': member.department,
+    'position': member.position,
+    'employmentType': member.employmentType,
+    'status': member.status,
+    'isActive': member.isActive,
+  };
+
+  bool _isExcused(Attendance record) =>
+      record.excused ||
+      record.status == 'excused' ||
+      record.status == 'excused_late';
+
+  bool _matchesStatusFilter(Attendance record, String filter) {
+    switch (filter) {
+      case 'excused':
+        return _isExcused(record);
+      case 'late':
+        return _isLate(record);
+      default:
+        return record.status == filter;
+    }
+  }
+
+  bool _isLate(Attendance record) =>
+      record.status == 'late' ||
+      record.status == 'excused_late' ||
+      record.lateMinutes > 0;
+
+  String? _normalizedFilter(String? value) {
+    if (value == null) return null;
+    final trimmed = value.trim();
+    if (trimmed.isEmpty || trimmed.toLowerCase() == 'all') return null;
+    return trimmed.toLowerCase();
+  }
+
+  void _validateRange(DateTime fromDay, DateTime toDay) {
+    if (fromDay.isAfter(toDay)) {
+      throw ArgumentError('from must not be after to');
+    }
+  }
+
+  DateTime _day(DateTime value) =>
+      DateTime(value.year, value.month, value.day);
+
+  String _formatDay(DateTime day) =>
+      '${day.year.toString().padLeft(4, '0')}-'
+      '${day.month.toString().padLeft(2, '0')}-'
+      '${day.day.toString().padLeft(2, '0')}';
+
+  double _safeDouble(double? value) {
+    if (value == null || value.isNaN || value.isInfinite) return 0.0;
+    return value;
+  }
+
+  double _round2(double? value) {
+    final safe = _safeDouble(value);
+    return (safe * 100).round() / 100.0;
+  }
+
+  double _round1(double? value) {
+    final safe = _safeDouble(value);
+    return (safe * 10).round() / 10.0;
+  }
+}

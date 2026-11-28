@@ -17,12 +17,18 @@ class AppFeatures {
             defaultValue: false,
           ));
 
+  /// Standalone HR & Biometric Attendance flavor (no POS, inventory, sales, or manufacturing).
+  static bool get isHrOnly => flavor == Flavor.hr && !enableAllFeatures;
+
+  /// POS, invoices, products, customers, and cashier screens.
+  static bool get hasSalesAndPos => enableAllFeatures || !isHrOnly;
+
   /// Product variants (الألوان والمقاسات والأصناف المتعددة).
-  /// مفعلة في التطبيق الأساسي والتجارة العامة ونكهة الملابس والنسخة الشاملة، ومعطلة فقط في سوق الخضار.
+  /// مفعلة في التطبيق الأساسي والتجارة العامة ونكهة الملابس والنسخة الشاملة، ومعطلة فقط في سوق الخضار ونكهة الموارد البشرية.
   static bool? hasProductVariantsOverride;
   static bool get hasProductVariants =>
       hasProductVariantsOverride ??
-      (enableAllFeatures || flavor != Flavor.vegetable);
+      (enableAllFeatures || (flavor != Flavor.vegetable && !isHrOnly));
 
   static bool get hasShipmentTracking =>
       enableAllFeatures || flavor == Flavor.vegetable;
@@ -38,25 +44,25 @@ class AppFeatures {
   static bool get hasDaySettlement =>
       enableAllFeatures || flavor == Flavor.vegetable;
 
-  /// Staff module (employees tab + launcher). Active in base and all builds.
+  /// Staff module (employees tab + launcher). Active in base, hr, and all builds.
   static bool get hasStaffModule =>
-      enableAllFeatures || flavor == Flavor.base;
+      enableAllFeatures || flavor == Flavor.base || flavor == Flavor.hr;
 
   /// Damaged-goods module (launcher button). Active in base and all builds.
   static bool get hasDamagedModule =>
       enableAllFeatures || flavor == Flavor.base;
 
-  /// Custody module (العهد المالية). Hidden in clothing flavor.
+  /// Custody module (العهد المالية). Hidden in clothing and hr flavors.
   static bool get hasCustodyModule =>
-      enableAllFeatures || flavor != Flavor.clothing;
+      enableAllFeatures || (flavor != Flavor.clothing && !isHrOnly);
 
-  /// Suppliers module (الموردين). Available across flavors.
-  static bool get hasSuppliersModule => true;
+  /// Suppliers module (الموردين). Available across flavors except hr-only.
+  static bool get hasSuppliersModule => enableAllFeatures || !isHrOnly;
 
-  /// Manufacturing (BOM, production orders, scrap). Hidden in clothing —
-  /// that flavor only needs invoices, purchases and reports.
+  /// Manufacturing (BOM, production orders, scrap). Hidden in clothing and hr —
+  /// clothing only needs invoices, purchases and reports; hr only needs staff & attendance.
   static bool get hasManufacturing =>
-      enableAllFeatures || flavor != Flavor.clothing;
+      enableAllFeatures || (flavor != Flavor.clothing && !isHrOnly);
 
   /// Smart Analytics & Predictive Engine (المستشار والتحليل الذكي)
   /// + Smart Notifications (الإشعارات الذكية).
