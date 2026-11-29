@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pos_offline_desktop/config/license_config.dart';
@@ -34,6 +34,7 @@ import 'package:pos_offline_desktop/ui/manufacturing/customer_material_receipt_l
 import 'package:pos_offline_desktop/ui/manufacturing/routing_templates_screen.dart';
 import 'package:pos_offline_desktop/services/license_entitlement.dart';
 import 'package:pos_offline_desktop/ui/manufacturing/reports/manufacturing_reports_screen.dart';
+import 'package:pos_offline_desktop/ui/widgets/pdf_preview_dialog.dart';
 
 final firstRunCompleteProvider = FutureProvider<bool>((ref) async {
   return SettingsService.isFirstRunComplete();
@@ -84,10 +85,15 @@ final routerProvider = Provider<GoRouter>((ref) {
     licenseRefreshNotifier.value++;
   });
 
+  final navKey = GlobalKey<NavigatorState>();
+  PdfPreviewDialog.registerNavigatorKey(navKey);
+  ref.onDispose(() => PdfPreviewDialog.unregisterNavigatorKey(navKey));
+
   // Paths that never need authentication
   const publicPaths = ['/login', '/setup', '/activation', '/splash'];
 
   return GoRouter(
+    navigatorKey: navKey,
     initialLocation: '/splash',
     refreshListenable: licenseRefreshNotifier,
     redirect: (context, state) {

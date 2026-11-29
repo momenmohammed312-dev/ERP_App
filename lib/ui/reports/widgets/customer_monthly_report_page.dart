@@ -4,9 +4,9 @@ import 'package:gap/gap.dart';
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
 import 'package:pos_offline_desktop/core/database/app_database.dart';
 import 'package:pos_offline_desktop/core/services/export_service.dart';
+import 'package:pos_offline_desktop/ui/widgets/pdf_preview_dialog.dart';
 
 class CustomerMonthlyReportPage extends StatefulWidget {
   final AppDatabase db;
@@ -692,11 +692,15 @@ class _CustomerMonthlyReportPageState
         ),
       ));
 
-      await Printing.layoutPdf(
-        onLayout: (format) => pdf.save(),
-        name:
-            'تقرير_العملاء_الكامل_${DateFormat('yyyyMMdd_HHmmss').format(DateTime.now())}',
-      );
+      final stamp = DateFormat('yyyyMMdd_HHmmss').format(DateTime.now());
+      if (mounted) {
+        await PdfPreviewDialog.presentPdf(
+          context: context,
+          title: 'تقرير العملاء الكامل',
+          fileName: 'تقرير_العملاء_الكامل_$stamp.pdf',
+          buildPdf: (_) => pdf.save(),
+        );
+      }
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

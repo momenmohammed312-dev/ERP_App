@@ -161,6 +161,7 @@ class _CustomerStatementScreenState
           toDate: _toDate,
           openingBalance: _openingBalance,
           currentBalance: currentBalance,
+          context: mounted ? context : null,
         );
       } else {
         await EnhancedCustomerStatementGenerator.generateSummaryStatement(
@@ -171,6 +172,7 @@ class _CustomerStatementScreenState
           toDate: _toDate,
           openingBalance: _openingBalance,
           currentBalance: currentBalance,
+          context: mounted ? context : null,
         );
       }
     } catch (e) {

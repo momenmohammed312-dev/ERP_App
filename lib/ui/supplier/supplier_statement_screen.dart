@@ -78,6 +78,7 @@ class _SupplierStatementScreenState
           toDate: _toDate,
           openingBalance: _openingBalance,
           currentBalance: currentBalance,
+          context: mounted ? context : null,
         );
       } else {
         await SupplierStatementGenerator.generateSummaryStatement(
@@ -88,6 +89,7 @@ class _SupplierStatementScreenState
           toDate: _toDate,
           openingBalance: _openingBalance,
           currentBalance: currentBalance,
+          context: mounted ? context : null,
         );
       }
     } catch (e) {
