@@ -1,4 +1,5 @@
 import 'dart:io' show Directory, File;
+import 'dart:typed_data';
 
 import 'package:excel/excel.dart' as xl;
 import 'package:file_picker/file_picker.dart';
@@ -14,7 +15,6 @@ import 'package:printing/printing.dart';
 import 'package:pos_offline_desktop/core/provider/app_database_provider.dart';
 import 'package:pos_offline_desktop/core/services/settings_service.dart';
 import 'package:pos_offline_desktop/core/theme/madar_colors.dart';
-import 'package:pos_offline_desktop/core/utils/pdf_bidi_helper.dart';
 import 'package:pos_offline_desktop/services/attendance/attendance_report_service.dart';
 import 'package:pos_offline_desktop/services/attendance/local_hr_api_server.dart';
 
@@ -37,6 +37,185 @@ const _apiEndpoints = <String>[
 
 class AttendanceReportsPage extends ConsumerStatefulWidget {
   const AttendanceReportsPage({super.key});
+
+  static Future<({pw.Font base, pw.Font bold})> _loadPdfFonts({
+    pw.Font? fontOverride,
+  }) async {
+    if (fontOverride != null) {
+      return (base: fontOverride, bold: fontOverride);
+    }
+    pw.Font? loaded;
+    try {
+      final data = await rootBundle.load(
+        'assets/fonts/NotoNaskhArabic-Regular.ttf',
+      );
+      if (data.lengthInBytes > 100) loaded = pw.Font.ttf(data);
+    } catch (_) {}
+    final fallback = pw.Font.helvetica();
+    return (base: loaded ?? fallback, bold: loaded ?? fallback);
+  }
+
+  static String _formatPdfTime(DateTime? value) {
+    if (value == null) return '-';
+    return '${value.hour.toString().padLeft(2, '0')}:'
+        '${value.minute.toString().padLeft(2, '0')}';
+  }
+
+  /// Generates RTL Arabic PDF bytes for the general attendance report.
+  /// Leaves Arabic text in logical order because `pw.TextDirection.rtl`
+  /// already invokes the `pdf` package's Arabic shaping + BiDi pass.
+  static Future<Uint8List> buildGeneralAttendancePdfBytes(
+    GeneralAttendanceReport report, {
+    pw.Font? fontOverride,
+  }) async {
+    final fonts = await _loadPdfFonts(fontOverride: fontOverride);
+    final document = pw.Document();
+    const logicalHeaders = <String>[
+      'الكود',
+      'الاسم',
+      'القسم',
+      'الحضور',
+      'الغياب',
+      'التأخير',
+      'الإجازة',
+      'الإذن',
+      'ساعات العمل',
+      'الإضافي',
+      'الالتزام %',
+    ];
+    final rows = report.employees
+        .map(
+          (employee) => <String>[
+            employee.staffId,
+            employee.staffName,
+            employee.department ?? '-',
+            '${employee.presentDays}',
+            '${employee.absentDays}',
+            '${employee.lateDays}/${employee.totalLateMinutes}',
+            '${employee.leaveDays}',
+            '${employee.excusedDays}',
+            employee.totalWorkingHours.toStringAsFixed(1),
+            employee.totalOvertimeHours.toStringAsFixed(1),
+            '${employee.attendanceRatePercent.toStringAsFixed(1)}%',
+          ].reversed.toList(),
+        )
+        .toList();
+
+    document.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4.landscape,
+        textDirection: pw.TextDirection.rtl,
+        theme: pw.ThemeData.withFont(base: fonts.base, bold: fonts.bold),
+        build: (context) => [
+          pw.Center(
+            child: pw.Text(
+              'تقرير الحضور والانصراف العام',
+              textDirection: pw.TextDirection.rtl,
+              style: pw.TextStyle(font: fonts.bold, fontSize: 16),
+            ),
+          ),
+          pw.SizedBox(height: 6),
+          pw.Text(
+            'من ${report.fromDate} إلى ${report.toDate}',
+            textDirection: pw.TextDirection.rtl,
+            style: pw.TextStyle(font: fonts.base, fontSize: 10),
+          ),
+          pw.SizedBox(height: 10),
+          pw.TableHelper.fromTextArray(
+            headers: logicalHeaders.reversed.toList(),
+            data: rows,
+            border: pw.TableBorder.all(color: PdfColors.grey400, width: 0.5),
+            headerDecoration: const pw.BoxDecoration(color: PdfColors.grey200),
+            headerStyle: pw.TextStyle(font: fonts.bold, fontSize: 8),
+            cellStyle: pw.TextStyle(font: fonts.base, fontSize: 8),
+            headerDirection: pw.TextDirection.rtl,
+            tableDirection: pw.TextDirection.rtl,
+            headerAlignment: pw.Alignment.center,
+            cellAlignment: pw.Alignment.center,
+          ),
+        ],
+      ),
+    );
+    return document.save();
+  }
+
+  /// Generates RTL Arabic PDF bytes for an individual employee attendance report.
+  static Future<Uint8List> buildIndividualAttendancePdfBytes(
+    EmployeeAttendanceReport report, {
+    pw.Font? fontOverride,
+  }) async {
+    final fonts = await _loadPdfFonts(fontOverride: fontOverride);
+    final summary = report.summary;
+    final document = pw.Document();
+    const logicalHeaders = <String>[
+      'التاريخ',
+      'الحضور',
+      'الانصراف',
+      'الحالة',
+      'ساعات العمل',
+      'التأخير (د)',
+      'الإضافي (س)',
+      'الإذن (س)',
+      'المصدر',
+      'ملاحظات',
+    ];
+    final rows = report.entries
+        .map(
+          (entry) => <String>[
+            entry.date,
+            _formatPdfTime(entry.checkInTime),
+            _formatPdfTime(entry.checkOutTime),
+            entry.status,
+            entry.workingHours.toStringAsFixed(1),
+            '${entry.lateMinutes}',
+            entry.overtimeHours.toStringAsFixed(1),
+            entry.permissionHours.toStringAsFixed(1),
+            entry.source ?? '-',
+            entry.notes ?? '-',
+          ].reversed.toList(),
+        )
+        .toList();
+
+    document.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4.landscape,
+        textDirection: pw.TextDirection.rtl,
+        theme: pw.ThemeData.withFont(base: fonts.base, bold: fonts.bold),
+        build: (context) => [
+          pw.Center(
+            child: pw.Text(
+              'تقرير حضور موظف: ${summary.staffName} (${summary.staffId})',
+              textDirection: pw.TextDirection.rtl,
+              style: pw.TextStyle(font: fonts.bold, fontSize: 15),
+            ),
+          ),
+          pw.SizedBox(height: 6),
+          pw.Text(
+            'من ${report.fromDate} إلى ${report.toDate} — '
+            'الحضور ${summary.presentDays} / الغياب ${summary.absentDays} / '
+            'التأخير ${summary.lateDays} / الالتزام '
+            '${summary.attendanceRatePercent.toStringAsFixed(1)}%',
+            textDirection: pw.TextDirection.rtl,
+            style: pw.TextStyle(font: fonts.base, fontSize: 10),
+          ),
+          pw.SizedBox(height: 10),
+          pw.TableHelper.fromTextArray(
+            headers: logicalHeaders.reversed.toList(),
+            data: rows,
+            border: pw.TableBorder.all(color: PdfColors.grey400, width: 0.5),
+            headerDecoration: const pw.BoxDecoration(color: PdfColors.grey200),
+            headerStyle: pw.TextStyle(font: fonts.bold, fontSize: 8),
+            cellStyle: pw.TextStyle(font: fonts.base, fontSize: 8),
+            headerDirection: pw.TextDirection.rtl,
+            tableDirection: pw.TextDirection.rtl,
+            headerAlignment: pw.Alignment.center,
+            cellAlignment: pw.Alignment.center,
+          ),
+        ],
+      ),
+    );
+    return document.save();
+  }
 
   @override
   ConsumerState<AttendanceReportsPage> createState() =>
@@ -799,85 +978,14 @@ class _AttendanceReportsPageState extends ConsumerState<AttendanceReportsPage>
         '${value.minute.toString().padLeft(2, '0')}';
   }
 
-  Future<({pw.Font base, pw.Font bold})> _loadPdfFonts() async {
-    pw.Font? loaded;
-    try {
-      final data = await rootBundle.load(
-        'assets/fonts/NotoNaskhArabic-Regular.ttf',
-      );
-      if (data.lengthInBytes > 100) loaded = pw.Font.ttf(data);
-    } catch (_) {}
-    final fallback = pw.Font.helvetica();
-    return (base: loaded ?? fallback, bold: loaded ?? fallback);
-  }
-
   Future<void> _exportGeneralPdf() async {
     final report = _general;
     if (report == null) return;
     try {
-      final fonts = await _loadPdfFonts();
-      final document = pw.Document();
-      document.addPage(
-        pw.MultiPage(
-          pageFormat: PdfPageFormat.a4,
-          textDirection: pw.TextDirection.rtl,
-          theme: pw.ThemeData.withFont(base: fonts.base, bold: fonts.bold),
-          build: (context) => [
-            pw.Center(
-              child: pw.Text(
-                PdfBidiHelper.reorder('تقرير الحضور والانصراف العام'),
-                style: pw.TextStyle(font: fonts.bold, fontSize: 16),
-              ),
-            ),
-            pw.SizedBox(height: 6),
-            pw.Text(
-              PdfBidiHelper.reorder(
-                'من ${report.fromDate} إلى ${report.toDate}',
-              ),
-              style: pw.TextStyle(font: fonts.base, fontSize: 10),
-            ),
-            pw.SizedBox(height: 10),
-            pw.TableHelper.fromTextArray(
-              headers: const [
-                'الكود',
-                'الاسم',
-                'القسم',
-                'الحضور',
-                'الغياب',
-                'التأخير',
-                'الإجازة',
-                'الإذن',
-                'ساعات العمل',
-                'الإضافي',
-                'الالتزام %',
-              ].map(PdfBidiHelper.reorder).toList(),
-              data:
-                  report.employees
-                      .map(
-                        (employee) => <String>[
-                          employee.staffId,
-                          employee.staffName,
-                          employee.department ?? '-',
-                          '${employee.presentDays}',
-                          '${employee.absentDays}',
-                          '${employee.lateDays}/${employee.totalLateMinutes}',
-                          '${employee.leaveDays}',
-                          '${employee.excusedDays}',
-                          employee.totalWorkingHours.toStringAsFixed(1),
-                          employee.totalOvertimeHours.toStringAsFixed(1),
-                          '${employee.attendanceRatePercent.toStringAsFixed(1)}%',
-                        ].map(PdfBidiHelper.reorder).toList(),
-                      )
-                      .toList(),
-              border: pw.TableBorder.all(color: PdfColors.grey400, width: 0.5),
-              headerDecoration: const pw.BoxDecoration(color: PdfColors.grey200),
-              headerStyle: pw.TextStyle(font: fonts.bold, fontSize: 8),
-              cellStyle: pw.TextStyle(font: fonts.base, fontSize: 8),
-            ),
-          ],
-        ),
+      final bytes = await AttendanceReportsPage.buildGeneralAttendancePdfBytes(
+        report,
       );
-      await Printing.layoutPdf(onLayout: (_) async => document.save());
+      await Printing.layoutPdf(onLayout: (_) async => bytes);
     } catch (error) {
       _showMessage('تعذر تصدير PDF: $error');
     }
@@ -887,73 +995,9 @@ class _AttendanceReportsPageState extends ConsumerState<AttendanceReportsPage>
     final report = _individual;
     if (report == null) return;
     try {
-      final fonts = await _loadPdfFonts();
-      final summary = report.summary;
-      final document = pw.Document();
-      document.addPage(
-        pw.MultiPage(
-          pageFormat: PdfPageFormat.a4,
-          textDirection: pw.TextDirection.rtl,
-          theme: pw.ThemeData.withFont(base: fonts.base, bold: fonts.bold),
-          build: (context) => [
-            pw.Center(
-              child: pw.Text(
-                PdfBidiHelper.reorder(
-                  'تقرير حضور موظف: ${summary.staffName} (${summary.staffId})',
-                ),
-                style: pw.TextStyle(font: fonts.bold, fontSize: 15),
-              ),
-            ),
-            pw.SizedBox(height: 6),
-            pw.Text(
-              PdfBidiHelper.reorder(
-                'من ${report.fromDate} إلى ${report.toDate} — '
-                'الحضور ${summary.presentDays} / الغياب ${summary.absentDays} / '
-                'التأخير ${summary.lateDays} / الالتزام '
-                '${summary.attendanceRatePercent.toStringAsFixed(1)}%',
-              ),
-              style: pw.TextStyle(font: fonts.base, fontSize: 10),
-            ),
-            pw.SizedBox(height: 10),
-            pw.TableHelper.fromTextArray(
-              headers: const [
-                'التاريخ',
-                'الحضور',
-                'الانصراف',
-                'الحالة',
-                'ساعات العمل',
-                'التأخير (د)',
-                'الإضافي (س)',
-                'الإذن (س)',
-                'المصدر',
-                'ملاحظات',
-              ].map(PdfBidiHelper.reorder).toList(),
-              data:
-                  report.entries
-                      .map(
-                        (entry) => <String>[
-                          entry.date,
-                          _formatTime(entry.checkInTime),
-                          _formatTime(entry.checkOutTime),
-                          entry.status,
-                          entry.workingHours.toStringAsFixed(1),
-                          '${entry.lateMinutes}',
-                          entry.overtimeHours.toStringAsFixed(1),
-                          entry.permissionHours.toStringAsFixed(1),
-                          entry.source ?? '-',
-                          entry.notes ?? '-',
-                        ].map(PdfBidiHelper.reorder).toList(),
-                      )
-                      .toList(),
-              border: pw.TableBorder.all(color: PdfColors.grey400, width: 0.5),
-              headerDecoration: const pw.BoxDecoration(color: PdfColors.grey200),
-              headerStyle: pw.TextStyle(font: fonts.bold, fontSize: 8),
-              cellStyle: pw.TextStyle(font: fonts.base, fontSize: 8),
-            ),
-          ],
-        ),
-      );
-      await Printing.layoutPdf(onLayout: (_) async => document.save());
+      final bytes =
+          await AttendanceReportsPage.buildIndividualAttendancePdfBytes(report);
+      await Printing.layoutPdf(onLayout: (_) async => bytes);
     } catch (error) {
       _showMessage('تعذر تصدير PDF: $error');
     }

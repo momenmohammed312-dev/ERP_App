@@ -4,7 +4,6 @@ import 'package:excel/excel.dart' as xl;
 import 'package:flutter/services.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:pos_offline_desktop/core/utils/pdf_bidi_helper.dart';
 import 'package:pos_offline_desktop/services/attendance/attendance_report_service.dart';
 import 'package:pos_offline_desktop/services/staff/staff_reports_center_service.dart';
 
@@ -1170,7 +1169,6 @@ class StaffReportExportBuilder {
         );
     final boldFont = font;
     final pdf = pw.Document();
-    String bidi(String value) => PdfBidiHelper.reorder(value);
 
     pw.Table buildTable(
       List<String> headers,
@@ -1178,10 +1176,13 @@ class StaffReportExportBuilder {
       List<String>? totalsRow, {
       bool summaryRow = false,
     }) {
-      final data = rows.map((row) => row.map(bidi).toList()).toList();
-      if (totalsRow != null) data.add(totalsRow.map(bidi).toList());
+      // Reverse columns visually so primary Arabic columns start on the right
+      // edge while keeping string content in logical order for pw.TextDirection.rtl.
+      final reversedHeaders = headers.reversed.toList();
+      final data = rows.map((row) => row.reversed.toList()).toList();
+      if (totalsRow != null) data.add(totalsRow.reversed.toList());
       final table = pw.TableHelper.fromTextArray(
-        headers: headers.map(bidi).toList(),
+        headers: reversedHeaders,
         data: data,
         border: pw.TableBorder.all(color: PdfColors.grey400, width: 0.5),
         headerStyle: pw.TextStyle(
@@ -1194,8 +1195,10 @@ class StaffReportExportBuilder {
           font: summaryRow ? boldFont : font,
           fontSize: 7,
         ),
-        cellAlignment: pw.Alignment.centerRight,
-        headerAlignment: pw.Alignment.centerRight,
+        headerDirection: pw.TextDirection.rtl,
+        tableDirection: pw.TextDirection.rtl,
+        cellAlignment: pw.Alignment.center,
+        headerAlignment: pw.Alignment.center,
         cellPadding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 2),
       );
       return table;
@@ -1210,14 +1213,38 @@ class StaffReportExportBuilder {
         build: (context) => [
           pw.Header(
             level: 0,
-            child: pw.Text(bidi(dataset.title), style: pw.TextStyle(font: boldFont, fontSize: 18)),
+            child: pw.Text(
+              dataset.title,
+              textDirection: pw.TextDirection.rtl,
+              style: pw.TextStyle(font: boldFont, fontSize: 18),
+            ),
           ),
-          pw.Text(bidi(dataset.subtitle), style: pw.TextStyle(font: font, fontSize: 11)),
+          pw.Text(
+            dataset.subtitle,
+            textDirection: pw.TextDirection.rtl,
+            style: pw.TextStyle(font: font, fontSize: 11),
+          ),
           pw.SizedBox(height: 4),
-          pw.Text(bidi('الفترة: ${dataset.periodLabel}'), style: pw.TextStyle(font: font, fontSize: 9)),
-          pw.Text(bidi('النطاق: ${dataset.scopeLabel}'), style: pw.TextStyle(font: font, fontSize: 9)),
+          pw.Text(
+            'الفترة: ${dataset.periodLabel}',
+            textDirection: pw.TextDirection.rtl,
+            style: pw.TextStyle(font: font, fontSize: 9),
+          ),
+          pw.Text(
+            'النطاق: ${dataset.scopeLabel}',
+            textDirection: pw.TextDirection.rtl,
+            style: pw.TextStyle(font: font, fontSize: 9),
+          ),
           if (dataset.salaryRedacted)
-            pw.Text(bidi('بيانات الرواتب مخفية'), style: pw.TextStyle(font: boldFont, fontSize: 9, color: PdfColors.red700)),
+            pw.Text(
+              'بيانات الرواتب مخفية',
+              textDirection: pw.TextDirection.rtl,
+              style: pw.TextStyle(
+                font: boldFont,
+                fontSize: 9,
+                color: PdfColors.red700,
+              ),
+            ),
           pw.SizedBox(height: 8),
           pw.Wrap(
             spacing: 6,
@@ -1231,7 +1258,8 @@ class StaffReportExportBuilder {
                     border: pw.Border.all(color: PdfColors.grey300),
                   ),
                   child: pw.Text(
-                    bidi('${metric.key}: ${metric.value}'),
+                    '${metric.key}: ${metric.value}',
+                    textDirection: pw.TextDirection.rtl,
                     style: pw.TextStyle(font: font, fontSize: 8),
                   ),
                 ),
@@ -1243,7 +1271,7 @@ class StaffReportExportBuilder {
           buildTable(dataset.headers, const [], dataset.totalsRow, summaryRow: true),
           for (final section in dataset.dossierSections) ...[
             pw.SizedBox(height: 12),
-            pw.Header(level: 1, text: bidi(section.title)),
+            pw.Header(level: 1, text: section.title),
             buildTable(
               section.headers,
               section.rows,
