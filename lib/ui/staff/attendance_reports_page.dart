@@ -10,13 +10,13 @@ import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
 
 import 'package:pos_offline_desktop/core/provider/app_database_provider.dart';
 import 'package:pos_offline_desktop/core/services/settings_service.dart';
 import 'package:pos_offline_desktop/core/theme/madar_colors.dart';
 import 'package:pos_offline_desktop/services/attendance/attendance_report_service.dart';
 import 'package:pos_offline_desktop/services/attendance/local_hr_api_server.dart';
+import 'package:pos_offline_desktop/ui/staff/widgets/staff_pdf_preview_dialog.dart';
 
 const _presets = <String>['اليوم', 'هذا الأسبوع', 'هذا الشهر', 'فترة مخصصة'];
 const _statusFilters = <String>[
@@ -67,6 +67,7 @@ class AttendanceReportsPage extends ConsumerStatefulWidget {
   static Future<Uint8List> buildGeneralAttendancePdfBytes(
     GeneralAttendanceReport report, {
     pw.Font? fontOverride,
+    PdfPageFormat? pageFormat,
   }) async {
     final fonts = await _loadPdfFonts(fontOverride: fontOverride);
     final document = pw.Document();
@@ -83,6 +84,7 @@ class AttendanceReportsPage extends ConsumerStatefulWidget {
       'الإضافي',
       'الالتزام %',
     ];
+    final reversedHeaders = logicalHeaders.reversed.toList();
     final rows = report.employees
         .map(
           (employee) => <String>[
@@ -100,12 +102,23 @@ class AttendanceReportsPage extends ConsumerStatefulWidget {
           ].reversed.toList(),
         )
         .toList();
+    final columnWidths = <int, pw.TableColumnWidth>{
+      for (var i = 0; i < reversedHeaders.length; i++)
+        i: pw.FlexColumnWidth(
+          reversedHeaders[i] == 'الاسم'
+              ? 2.2
+              : (reversedHeaders[i] == 'الكود' || reversedHeaders[i] == 'القسم'
+                  ? 1.4
+                  : 1.0),
+        ),
+    };
 
     document.addPage(
       pw.MultiPage(
-        pageFormat: PdfPageFormat.a4.landscape,
+        pageFormat: pageFormat ?? PdfPageFormat.a4.landscape,
         textDirection: pw.TextDirection.rtl,
         theme: pw.ThemeData.withFont(base: fonts.base, bold: fonts.bold),
+        margin: const pw.EdgeInsets.all(16),
         build: (context) => [
           pw.Center(
             child: pw.Text(
@@ -122,12 +135,18 @@ class AttendanceReportsPage extends ConsumerStatefulWidget {
           ),
           pw.SizedBox(height: 10),
           pw.TableHelper.fromTextArray(
-            headers: logicalHeaders.reversed.toList(),
+            headers: reversedHeaders,
             data: rows,
             border: pw.TableBorder.all(color: PdfColors.grey400, width: 0.5),
+            tableWidth: pw.TableWidth.max,
+            columnWidths: columnWidths,
             headerDecoration: const pw.BoxDecoration(color: PdfColors.grey200),
-            headerStyle: pw.TextStyle(font: fonts.bold, fontSize: 8),
-            cellStyle: pw.TextStyle(font: fonts.base, fontSize: 8),
+            headerStyle: pw.TextStyle(font: fonts.bold, fontSize: 7.5),
+            cellStyle: pw.TextStyle(font: fonts.base, fontSize: 7.5),
+            cellPadding: const pw.EdgeInsets.symmetric(
+              horizontal: 3,
+              vertical: 2,
+            ),
             headerDirection: pw.TextDirection.rtl,
             tableDirection: pw.TextDirection.rtl,
             headerAlignment: pw.Alignment.center,
@@ -143,6 +162,7 @@ class AttendanceReportsPage extends ConsumerStatefulWidget {
   static Future<Uint8List> buildIndividualAttendancePdfBytes(
     EmployeeAttendanceReport report, {
     pw.Font? fontOverride,
+    PdfPageFormat? pageFormat,
   }) async {
     final fonts = await _loadPdfFonts(fontOverride: fontOverride);
     final summary = report.summary;
@@ -159,6 +179,7 @@ class AttendanceReportsPage extends ConsumerStatefulWidget {
       'المصدر',
       'ملاحظات',
     ];
+    final reversedHeaders = logicalHeaders.reversed.toList();
     final rows = report.entries
         .map(
           (entry) => <String>[
@@ -175,12 +196,21 @@ class AttendanceReportsPage extends ConsumerStatefulWidget {
           ].reversed.toList(),
         )
         .toList();
+    final columnWidths = <int, pw.TableColumnWidth>{
+      for (var i = 0; i < reversedHeaders.length; i++)
+        i: pw.FlexColumnWidth(
+          reversedHeaders[i] == 'ملاحظات'
+              ? 1.8
+              : (reversedHeaders[i] == 'التاريخ' ? 1.3 : 1.0),
+        ),
+    };
 
     document.addPage(
       pw.MultiPage(
-        pageFormat: PdfPageFormat.a4.landscape,
+        pageFormat: pageFormat ?? PdfPageFormat.a4.landscape,
         textDirection: pw.TextDirection.rtl,
         theme: pw.ThemeData.withFont(base: fonts.base, bold: fonts.bold),
+        margin: const pw.EdgeInsets.all(16),
         build: (context) => [
           pw.Center(
             child: pw.Text(
@@ -200,12 +230,18 @@ class AttendanceReportsPage extends ConsumerStatefulWidget {
           ),
           pw.SizedBox(height: 10),
           pw.TableHelper.fromTextArray(
-            headers: logicalHeaders.reversed.toList(),
+            headers: reversedHeaders,
             data: rows,
             border: pw.TableBorder.all(color: PdfColors.grey400, width: 0.5),
+            tableWidth: pw.TableWidth.max,
+            columnWidths: columnWidths,
             headerDecoration: const pw.BoxDecoration(color: PdfColors.grey200),
             headerStyle: pw.TextStyle(font: fonts.bold, fontSize: 8),
             cellStyle: pw.TextStyle(font: fonts.base, fontSize: 8),
+            cellPadding: const pw.EdgeInsets.symmetric(
+              horizontal: 3,
+              vertical: 2,
+            ),
             headerDirection: pw.TextDirection.rtl,
             tableDirection: pw.TextDirection.rtl,
             headerAlignment: pw.Alignment.center,
@@ -982,12 +1018,19 @@ class _AttendanceReportsPageState extends ConsumerState<AttendanceReportsPage>
     final report = _general;
     if (report == null) return;
     try {
-      final bytes = await AttendanceReportsPage.buildGeneralAttendancePdfBytes(
-        report,
+      await StaffPdfPreviewDialog.show(
+        context,
+        title: 'معاينة تقرير الحضور والانصراف العام',
+        fileName: 'attendance_general_${_fileStamp()}.pdf',
+        initialPageFormat: PdfPageFormat.a4.landscape,
+        buildPdf: (format) =>
+            AttendanceReportsPage.buildGeneralAttendancePdfBytes(
+              report,
+              pageFormat: format,
+            ),
       );
-      await Printing.layoutPdf(onLayout: (_) async => bytes);
     } catch (error) {
-      _showMessage('تعذر تصدير PDF: $error');
+      _showMessage('تعذر معاينة PDF: $error');
     }
   }
 
@@ -995,11 +1038,20 @@ class _AttendanceReportsPageState extends ConsumerState<AttendanceReportsPage>
     final report = _individual;
     if (report == null) return;
     try {
-      final bytes =
-          await AttendanceReportsPage.buildIndividualAttendancePdfBytes(report);
-      await Printing.layoutPdf(onLayout: (_) async => bytes);
+      await StaffPdfPreviewDialog.show(
+        context,
+        title: 'معاينة تقرير حضور: ${report.summary.staffName}',
+        fileName:
+            'attendance_${report.summary.staffId}_${_fileStamp()}.pdf',
+        initialPageFormat: PdfPageFormat.a4.landscape,
+        buildPdf: (format) =>
+            AttendanceReportsPage.buildIndividualAttendancePdfBytes(
+              report,
+              pageFormat: format,
+            ),
+      );
     } catch (error) {
-      _showMessage('تعذر تصدير PDF: $error');
+      _showMessage('تعذر معاينة PDF: $error');
     }
   }
 

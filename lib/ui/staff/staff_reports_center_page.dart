@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:printing/printing.dart';
+import 'package:pdf/pdf.dart';
 
 import 'package:pos_offline_desktop/core/provider/app_database_provider.dart';
 import 'package:pos_offline_desktop/core/provider/auth_provider.dart';
@@ -14,6 +14,7 @@ import 'package:pos_offline_desktop/core/theme/madar_colors.dart';
 import 'package:pos_offline_desktop/services/staff/staff_report_export_builder.dart';
 import 'package:pos_offline_desktop/services/staff/staff_reports_center_service.dart';
 import 'package:pos_offline_desktop/ui/staff/attendance_reports_page.dart';
+import 'package:pos_offline_desktop/ui/staff/widgets/staff_pdf_preview_dialog.dart';
 
 class StaffReportsCenterPage extends ConsumerStatefulWidget {
   const StaffReportsCenterPage({
@@ -250,10 +251,19 @@ class _StaffReportsCenterPageState extends ConsumerState<StaffReportsCenterPage>
     setState(() => _exporting = true);
     try {
       final dataset = StaffReportExportBuilder.buildDataset(bundle);
-      final bytes = await StaffReportExportBuilder.buildPdfBytes(dataset);
-      await Printing.layoutPdf(onLayout: (_) async => bytes, name: dataset.title);
+      final stamp = _fmtDate(DateTime.now());
+      await StaffPdfPreviewDialog.show(
+        context,
+        title: dataset.title,
+        fileName: 'staff_report_$stamp.pdf',
+        initialPageFormat: PdfPageFormat.a4.landscape,
+        buildPdf: (format) => StaffReportExportBuilder.buildPdfBytes(
+          dataset,
+          pageFormat: format,
+        ),
+      );
     } catch (e) {
-      _showSnack('فشل تصدير PDF: $e', isError: true);
+      _showSnack('فشل فتح معاينة PDF: $e', isError: true);
     } finally {
       if (mounted) setState(() => _exporting = false);
     }
@@ -386,7 +396,7 @@ class _StaffReportsCenterPageState extends ConsumerState<StaffReportsCenterPage>
         OutlinedButton.icon(
           onPressed: exportDisabled ? null : _exportPdf,
           icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
-          label: const Text('PDF / طباعة'),
+          label: const Text('معاينة / PDF'),
           style: btnStyle,
         ),
         OutlinedButton.icon(

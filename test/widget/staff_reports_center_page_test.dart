@@ -11,6 +11,8 @@ import 'package:pos_offline_desktop/core/provider/app_database_provider.dart';
 import 'package:pos_offline_desktop/core/provider/auth_provider.dart';
 import 'package:pos_offline_desktop/l10n/app_localizations.dart';
 import 'package:pos_offline_desktop/ui/staff/staff_reports_center_page.dart';
+import 'package:pos_offline_desktop/ui/staff/widgets/staff_pdf_preview_dialog.dart';
+import 'package:printing/printing.dart';
 
 class _TestAuthNotifier extends AuthNotifier {
   _TestAuthNotifier(super.storage, super.db, User initialUser) {
@@ -266,6 +268,34 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('لا توجد بيانات مطابقة للفلاتر المحددة'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('opens in-app StaffPdfPreviewDialog when tapping preview/PDF button', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1400, 950);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      wrap(const StaffReportsCenterPage(canViewSalariesOverride: true)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('معاينة / PDF'), findsOneWidget);
+    await tester.tap(find.text('معاينة / PDF'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.byType(StaffPdfPreviewDialog), findsOneWidget);
+    expect(find.byType(PdfPreview), findsOneWidget);
+    expect(find.text('حفظ PDF'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.close));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.byType(StaffPdfPreviewDialog), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

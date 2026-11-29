@@ -1161,6 +1161,7 @@ class StaffReportExportBuilder {
   static Future<Uint8List> buildPdfBytes(
     StaffReportExportDataset dataset, {
     pw.Font? fontOverride,
+    PdfPageFormat? pageFormat,
   }) async {
     final font =
         fontOverride ??
@@ -1169,6 +1170,14 @@ class StaffReportExportBuilder {
         );
     final boldFont = font;
     final pdf = pw.Document();
+    final effectiveFormat = pageFormat ?? PdfPageFormat.a4.landscape;
+
+    Map<int, pw.TableColumnWidth> columnWidthsFor(List<String> cols) {
+      return <int, pw.TableColumnWidth>{
+        for (var i = 0; i < cols.length; i++)
+          i: pw.FlexColumnWidth(_columnFlexForHeader(cols[i])),
+      };
+    }
 
     pw.Table buildTable(
       List<String> headers,
@@ -1180,36 +1189,113 @@ class StaffReportExportBuilder {
       // edge while keeping string content in logical order for pw.TextDirection.rtl.
       final reversedHeaders = headers.reversed.toList();
       final data = rows.map((row) => row.reversed.toList()).toList();
-      if (totalsRow != null) data.add(totalsRow.reversed.toList());
+      final hasTotalsRow = totalsRow != null && totalsRow.isNotEmpty;
+      if (hasTotalsRow) {
+        data.add(totalsRow.reversed.toList());
+      }
+      final colCount = reversedHeaders.length;
+      final headerFontSize = colCount > 15
+          ? 5.6
+          : (colCount > 10 ? 6.8 : 8.0);
+      final cellFontSize = colCount > 15
+          ? 5.6
+          : (colCount > 10 ? 6.5 : 7.5);
+      final hPad = colCount > 15 ? 1.5 : (colCount > 10 ? 2.5 : 4.0);
+      final vPad = colCount > 15 ? 2.0 : (colCount > 10 ? 2.0 : 3.0);
+      final totalsRowNum = data.length;
+
       final table = pw.TableHelper.fromTextArray(
         headers: reversedHeaders,
         data: data,
         border: pw.TableBorder.all(color: PdfColors.grey400, width: 0.5),
+        tableWidth: pw.TableWidth.max,
+        columnWidths: columnWidthsFor(reversedHeaders),
         headerStyle: pw.TextStyle(
           font: boldFont,
-          fontSize: 8,
+          fontSize: headerFontSize,
           color: PdfColors.white,
         ),
         headerDecoration: const pw.BoxDecoration(color: PdfColors.teal700),
         cellStyle: pw.TextStyle(
           font: summaryRow ? boldFont : font,
-          fontSize: 7,
+          fontSize: cellFontSize,
         ),
+        textStyleBuilder: hasTotalsRow
+            ? (colIndex, cellData, rowNum) => rowNum == totalsRowNum
+                ? pw.TextStyle(font: boldFont, fontSize: cellFontSize)
+                : pw.TextStyle(
+                    font: summaryRow ? boldFont : font,
+                    fontSize: cellFontSize,
+                  )
+            : null,
+        cellDecoration: hasTotalsRow
+            ? (colIndex, cellData, rowNum) => rowNum == totalsRowNum
+                ? const pw.BoxDecoration(color: PdfColors.teal50)
+                : const pw.BoxDecoration()
+            : null,
         headerDirection: pw.TextDirection.rtl,
         tableDirection: pw.TextDirection.rtl,
         cellAlignment: pw.Alignment.center,
         headerAlignment: pw.Alignment.center,
-        cellPadding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+        cellPadding: pw.EdgeInsets.symmetric(horizontal: hPad, vertical: vPad),
       );
       return table;
     }
 
+    List<pw.Widget> buildKpiRows(List<MapEntry<String, String>> metrics) {
+      if (metrics.isEmpty) return const [];
+      // Flip chunk items inside each Row so visual reading starts on the right.
+      final rows = <pw.Widget>[];
+      const perRow = 4;
+      for (var i = 0; i < metrics.length; i += perRow) {
+        final chunk = metrics.skip(i).take(perRow).toList();
+        final children = <pw.Widget>[];
+        for (var j = 0; j < perRow; j++) {
+          if (j > 0) children.add(pw.SizedBox(width: 6));
+          if (j < chunk.length) {
+            final metric = chunk[j];
+            children.add(
+              pw.Expanded(
+                child: pw.Container(
+                  padding: const pw.EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 5,
+                  ),
+                  decoration: pw.BoxDecoration(
+                    color: PdfColors.grey100,
+                    border: pw.Border.all(color: PdfColors.grey300),
+                  ),
+                  child: pw.Text(
+                    '${metric.key}: ${metric.value}',
+                    textDirection: pw.TextDirection.rtl,
+                    textAlign: pw.TextAlign.center,
+                    style: pw.TextStyle(font: font, fontSize: 8),
+                  ),
+                ),
+              ),
+            );
+          } else {
+            children.add(pw.Expanded(child: pw.SizedBox()));
+          }
+        }
+        rows.add(
+          pw.Padding(
+            padding: const pw.EdgeInsets.only(bottom: 6),
+            child: pw.Row(children: children.reversed.toList()),
+          ),
+        );
+      }
+      return rows;
+    }
+
+    final pageMargin = dataset.headers.length > 14 ? 14.0 : 20.0;
+
     pdf.addPage(
       pw.MultiPage(
-        pageFormat: PdfPageFormat.a4.landscape,
+        pageFormat: effectiveFormat,
         textDirection: pw.TextDirection.rtl,
         theme: pw.ThemeData.withFont(base: font, bold: boldFont),
-        margin: const pw.EdgeInsets.all(20),
+        margin: pw.EdgeInsets.all(pageMargin),
         build: (context) => [
           pw.Header(
             level: 0,
@@ -1246,29 +1332,9 @@ class StaffReportExportBuilder {
               ),
             ),
           pw.SizedBox(height: 8),
-          pw.Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (final metric in dataset.summaryMetrics)
-                pw.Container(
-                  padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                  decoration: pw.BoxDecoration(
-                    color: PdfColors.grey100,
-                    border: pw.Border.all(color: PdfColors.grey300),
-                  ),
-                  child: pw.Text(
-                    '${metric.key}: ${metric.value}',
-                    textDirection: pw.TextDirection.rtl,
-                    style: pw.TextStyle(font: font, fontSize: 8),
-                  ),
-                ),
-            ],
-          ),
-          pw.SizedBox(height: 10),
-          buildTable(dataset.headers, dataset.rows, null),
+          ...buildKpiRows(dataset.summaryMetrics),
           pw.SizedBox(height: 6),
-          buildTable(dataset.headers, const [], dataset.totalsRow, summaryRow: true),
+          buildTable(dataset.headers, dataset.rows, dataset.totalsRow),
           for (final section in dataset.dossierSections) ...[
             pw.SizedBox(height: 12),
             pw.Header(level: 1, text: section.title),
@@ -1283,6 +1349,28 @@ class StaffReportExportBuilder {
       ),
     );
     return pdf.save();
+  }
+
+  static double _columnFlexForHeader(String header) {
+    final trimmed = header.trim();
+    if (trimmed == 'الاسم') return 2.2;
+    if (trimmed == 'القسم' ||
+        trimmed == 'الوظيفة' ||
+        trimmed == 'جدول الخصم' ||
+        trimmed == 'السبب' ||
+        trimmed == 'ملاحظات' ||
+        trimmed == 'التفاصيل' ||
+        trimmed == 'الحدث') {
+      return 1.5;
+    }
+    if (trimmed == 'الكود' ||
+        trimmed == 'التاريخ' ||
+        trimmed == 'الفترة' ||
+        trimmed == 'الوقت' ||
+        trimmed == 'الحالة') {
+      return 1.25;
+    }
+    return 1.0;
   }
 
   static String _titleFor(StaffReportType type) => switch (type) {

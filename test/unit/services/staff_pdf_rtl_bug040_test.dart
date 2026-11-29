@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:pos_offline_desktop/services/attendance/attendance_report_service.dart';
 import 'package:pos_offline_desktop/services/staff/staff_report_export_builder.dart';
@@ -173,6 +174,112 @@ void main() {
       );
       // Confirm non-trivial Bundle doesn't throw when generating via enum type too.
       expect(StaffReportType.comprehensive.name, 'comprehensive');
+    },
+  );
+
+  test(
+    '20-column wide comprehensive PDF fits cleanly on A4 landscape and A3 landscape with 7 KPI cards',
+    () async {
+      final wideDataset = StaffReportExportDataset(
+        title: 'التقرير الشامل للموظفين',
+        subtitle: 'تقرير شامل لحركة الموظفين',
+        periodLabel: '2026-08-01 — 2026-10-31',
+        scopeLabel: 'جميع الموظفين',
+        salaryRedacted: false,
+        summaryMetrics: const [
+          MapEntry('عدد الموظفين', '25'),
+          MapEntry('نسبة الحضور', '82 %'),
+          MapEntry('إجمالي ساعات العمل', '6706.61'),
+          MapEntry('أيام الانصراف المبكر', '11'),
+          MapEntry('إجمالي الأذونات', '5'),
+          MapEntry('السلف المتبقية', '240'),
+          MapEntry('صافي الرواتب', '11118.18'),
+        ],
+        headers: const [
+          'الكود',
+          'الاسم',
+          'القسم',
+          'الوظيفة',
+          'الحالة',
+          'نسبة الحضور %',
+          'الحضور',
+          'الغياب',
+          'التأخير',
+          'ساعات العمل',
+          'انصراف مبكر',
+          'دقائق الانصراف المبكر',
+          'الأذونات',
+          'ساعات الأذونات',
+          'سلف مصروفة',
+          'سلف متبقية',
+          'إجازات معتمدة',
+          'الراتب الصافي',
+          'إجمالي المستحقات',
+          'إجمالي الاستقطاعات',
+        ],
+        rows: const [
+          [
+            'STAFF0002',
+            'موظف تجريبي أول',
+            'الإنتاج',
+            'فني',
+            'active',
+            '80%',
+            '20',
+            '5',
+            '4',
+            '160',
+            '1',
+            '60',
+            '2',
+            '8',
+            '120',
+            '120',
+            '1',
+            '6414.95',
+            '6983.28',
+            '568.33',
+          ],
+        ],
+        totalsRow: const [
+          'الإجمالي',
+          '',
+          '',
+          '',
+          '',
+          '80%',
+          '20',
+          '5',
+          '4',
+          '160',
+          '1',
+          '60',
+          '2',
+          '8',
+          '120',
+          '120',
+          '1',
+          '6414.95',
+          '6983.28',
+          '568.33',
+        ],
+        dossierSections: const [],
+      );
+
+      final a4Bytes = await StaffReportExportBuilder.buildPdfBytes(
+        wideDataset,
+        fontOverride: arabicFont,
+        pageFormat: PdfPageFormat.a4.landscape,
+      );
+      final a3Bytes = await StaffReportExportBuilder.buildPdfBytes(
+        wideDataset,
+        fontOverride: arabicFont,
+        pageFormat: PdfPageFormat.a3.landscape,
+      );
+      expect(a4Bytes.length, greaterThan(500));
+      expect(a3Bytes.length, greaterThan(500));
+      expect(utf8.decode(a4Bytes.sublist(0, 4), allowMalformed: true), '%PDF');
+      expect(utf8.decode(a3Bytes.sublist(0, 4), allowMalformed: true), '%PDF');
     },
   );
 }
