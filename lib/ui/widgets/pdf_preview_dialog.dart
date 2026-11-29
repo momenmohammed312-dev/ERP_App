@@ -29,6 +29,32 @@ class PdfPreviewDialog extends StatefulWidget {
 
   static GlobalKey<NavigatorState>? _navigatorKey;
 
+  /// Test hook overriding OS file save picker behavior (returning `null`
+  /// simulates user cancellation; throwing simulates unavailable picker).
+  @visibleForTesting
+  static Future<String?> Function({String? dialogTitle, String? fileName})?
+      saveFilePickerOverride;
+
+  /// Sanitizes a proposed PDF file name for Windows/desktop filesystems
+  /// and guarantees a `.pdf` extension.
+  static String sanitizeFileName(String rawName) {
+    var trimmed = rawName.trim();
+    if (trimmed.isEmpty) {
+      return 'report.pdf';
+    }
+    if (trimmed.toLowerCase().endsWith('.pdf')) {
+      trimmed = trimmed.substring(0, trimmed.length - 4);
+    }
+    var cleanStem = trimmed
+        .replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1F]'), '_')
+        .replaceAll(RegExp(r'[.\s]+$'), '')
+        .trim();
+    if (cleanStem.isEmpty) {
+      cleanStem = 'report';
+    }
+    return '$cleanStem.pdf';
+  }
+
   /// Registers the active application router navigator key so static/service
   /// exporters can present the in-app preview dialog without needing a caller context.
   static void registerNavigatorKey(GlobalKey<NavigatorState> key) {
@@ -68,9 +94,7 @@ class PdfPreviewDialog extends StatefulWidget {
     required Future<Uint8List> Function(PdfPageFormat format) buildPdf,
     PdfPageFormat initialPageFormat = PdfPageFormat.a4,
   }) async {
-    final normalizedName = fileName.toLowerCase().endsWith('.pdf')
-        ? fileName
-        : '$fileName.pdf';
+    final normalizedName = sanitizeFileName(fileName);
     final effectiveContext = _resolveContext(context);
     if (effectiveContext != null) {
       await show(
@@ -92,11 +116,12 @@ class PdfPreviewDialog extends StatefulWidget {
     required Future<Uint8List> Function(PdfPageFormat format) buildPdf,
     PdfPageFormat initialPageFormat = PdfPageFormat.a4,
   }) {
+    final safeName = sanitizeFileName(fileName);
     return showDialog<void>(
       context: context,
       builder: (_) => PdfPreviewDialog(
         title: title,
-        fileName: fileName,
+        fileName: safeName,
         buildPdf: buildPdf,
         initialPageFormat: initialPageFormat,
       ),
@@ -121,20 +146,35 @@ class _PdfPreviewDialogState extends State<PdfPreviewDialog> {
     if (_saving) return;
     setState(() => _saving = true);
     try {
+      final safeName = PdfPreviewDialog.sanitizeFileName(widget.fileName);
       final bytes = await widget.buildPdf(_currentFormat);
       String? outputPath;
+      var pickerAvailable = true;
       try {
-        outputPath = await FilePicker.platform.saveFile(
-          dialogTitle: 'حفظ ملف PDF',
-          fileName: widget.fileName,
-          type: FileType.custom,
-          allowedExtensions: const ['pdf'],
+        outputPath = PdfPreviewDialog.saveFilePickerOverride != null
+            ? await PdfPreviewDialog.saveFilePickerOverride!(
+                dialogTitle: 'حفظ ملف PDF',
+                fileName: safeName,
+              )
+            : await FilePicker.platform.saveFile(
+                dialogTitle: 'حفظ ملف PDF',
+                fileName: safeName,
+                type: FileType.custom,
+                allowedExtensions: const ['pdf'],
+              );
+      } catch (_) {
+        pickerAvailable = false;
+      }
+      if (outputPath == null) {
+        // Respect explicit user cancellation when the OS save dialog succeeded.
+        if (pickerAvailable) {
+          return;
+        }
+        outputPath = p.join(
+          (await getApplicationDocumentsDirectory()).path,
+          safeName,
         );
-      } catch (_) {}
-      outputPath ??= p.join(
-        (await getApplicationDocumentsDirectory()).path,
-        widget.fileName,
-      );
+      }
       await File(outputPath).writeAsBytes(bytes, flush: true);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

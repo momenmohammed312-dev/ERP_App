@@ -9,8 +9,8 @@
 #   .\build_release.ps1                                   # Standard licensed base build
 #   .\build_release.ps1 -FreeVersion                      # Free/Pre-activated build
 #   .\build_release.ps1 -TrialDays 7                      # 7-day trial build
-#   .\build_release.ps1 -Flavor hr -DisableCloudSync      # Standalone HR build with Supabase sync disabled
-#   .\build_release.ps1 -SecretsFile clients\a.local.json # Isolated per-client secrets
+#   .\build_release.ps1 -Flavor hr -DisableCloudSync -Clean   # Clean rebuild for isolated HR client
+#   .\build_release.ps1 -SecretsFile clients\a.local.json     # Isolated per-client secrets
 
 param(
     [switch]$FreeVersion,
@@ -18,7 +18,8 @@ param(
     [ValidateSet('base', 'vegetable', 'clothing', 'hr', 'all')]
     [string]$Flavor = 'base',
     [string]$SecretsFile = '',
-    [switch]$DisableCloudSync
+    [switch]$DisableCloudSync,
+    [switch]$Clean
 )
 
 $ErrorActionPreference = 'Stop'
@@ -143,6 +144,20 @@ if ($TrialDays -gt 0) {
     Write-Host "[MODE] Standard Licensed Version (requires client activation via .madarlicense or cloud key)." -ForegroundColor Cyan
 }
 Write-Host "[MODE] Smart Analytics & Smart Notifications are HIDDEN in this release build (--dart-define=ENABLE_SMART_ANALYTICS=false)." -ForegroundColor Yellow
+
+if ($Clean) {
+    Write-Host '=== Cleaning previous build artifacts (-Clean) ===' -ForegroundColor Cyan
+    & flutter clean
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host '[ABORT] flutter clean failed.' -ForegroundColor Red
+        exit 1
+    }
+    & flutter pub get
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host '[ABORT] flutter pub get failed.' -ForegroundColor Red
+        exit 1
+    }
+}
 
 & flutter @buildArgs
 if ($LASTEXITCODE -ne 0) {

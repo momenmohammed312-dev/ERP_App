@@ -261,12 +261,15 @@ part 'app_database.g.dart';
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
+  /// Single source of truth for the current Drift schema version.
+  static const int currentSchemaVersion = 84;
+
   String _hashPassword(String password) {
     return SecurityUtils.hashPassword(password);
   }
 
   @override
-  int get schemaVersion => 84;
+  int get schemaVersion => currentSchemaVersion;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(

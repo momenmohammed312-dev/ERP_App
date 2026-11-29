@@ -12,8 +12,9 @@ import 'package:encrypt/encrypt.dart' as encrypt_pkg;
 import 'package:intl/intl.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
-import 'package:drift/native.dart';
-import 'package:drift/drift.dart';
+// sqlite3 is pinned in pubspec dependency_overrides & transitive via drift_flutter.
+// ignore: depend_on_referenced_packages
+import 'package:sqlite3/sqlite3.dart' as sqlite;
 import 'package:pos_offline_desktop/core/database/app_database.dart';
 import 'package:pos_offline_desktop/core/utils/app_utils.dart';
 import 'package:pos_offline_desktop/core/config/app_flavor.dart';
@@ -110,14 +111,6 @@ class BackupOperationInProgressException implements Exception {
   ]);
   @override
   String toString() => message;
-}
-
-class _CheckUser extends QueryExecutorUser {
-  @override
-  int get schemaVersion => 1;
-
-  @override
-  Future<void> beforeOpen(QueryExecutor executor, OpeningDetails details) async {}
 }
 
 class EnhancedBackupService {
@@ -268,7 +261,7 @@ class EnhancedBackupService {
 
       debugPrint('✅ تم إنشاء النسخة الاحتياطية بنجاح');
       debugPrint('📁 الموقع: $backupPath');
-      debugPrint('📊 الحجم: $_formatBytes(size)');
+      debugPrint('📊 الحجم: ${_formatBytes(size)}');
       debugPrint('🔐 التشفير: ${encrypt ? "مفعّل" : "معطّل"}');
 
       // 13. تنظيف النسخ القديمة
@@ -447,7 +440,8 @@ class EnhancedBackupService {
       }
 
       final candidateSchemaVer = await _getDatabaseUserVersion(sourceDbPath);
-      const maxSupportedVersion = 80;
+      final maxSupportedVersion =
+          _db?.schemaVersion ?? AppDatabase.currentSchemaVersion;
       if (candidateSchemaVer > maxSupportedVersion) {
         throw StateError(
           'لا يمكن استعادة النسخة: أُنشئت بإصدار أحدث ($candidateSchemaVer) يتجاوز إصدار التطبيق الحالي ($maxSupportedVersion)',
@@ -823,18 +817,18 @@ class EnhancedBackupService {
     try {
       final file = File(filePath);
       if (!await file.exists() || await file.length() == 0) return false;
-      final executor = NativeDatabase(file);
+      final db = sqlite.sqlite3.open(
+        filePath,
+        mode: sqlite.OpenMode.readOnly,
+      );
       try {
-        await executor.ensureOpen(_CheckUser());
-        final rows = await executor.runSelect(
-          'PRAGMA integrity_check;',
-          const [],
-        );
+        final rows = db.select('PRAGMA integrity_check;');
         if (rows.isEmpty) return false;
-        final check = rows.first['integrity_check']?.toString();
-        return check == 'ok';
+        final firstRow = rows.first;
+        final value = firstRow['integrity_check'] ?? firstRow.values.first;
+        return value?.toString().toLowerCase() == 'ok';
       } finally {
-        await executor.close();
+        db.dispose();
       }
     } catch (e) {
       debugPrint('Database integrity verification failed: $e');
@@ -842,21 +836,31 @@ class EnhancedBackupService {
     }
   }
 
+  /// Reads SQLite's read-only 64-byte header (`user_version` at big-endian
+  /// bytes 60..63) without opening a Drift connection that might mutate it.
+  @visibleForTesting
+  Future<int> readDatabaseUserVersionForTest(String filePath) =>
+      _getDatabaseUserVersion(filePath);
+
   Future<int> _getDatabaseUserVersion(String filePath) async {
     try {
       final file = File(filePath);
       if (!await file.exists()) return 0;
-      final executor = NativeDatabase(file);
+      final length = await file.length();
+      if (length < 64) return 0;
+      final raf = await file.open(mode: FileMode.read);
       try {
-        await executor.ensureOpen(_CheckUser());
-        final rows = await executor.runSelect('PRAGMA user_version;', const []);
-        if (rows.isEmpty) return 0;
-        final ver = rows.first['user_version'];
-        if (ver is int) return ver;
-        if (ver != null) return int.tryParse(ver.toString()) ?? 0;
-        return 0;
+        final header = await raf.read(64);
+        if (header.length < 64) return 0;
+        const magic = 'SQLite format 3\x00';
+        for (var i = 0; i < magic.length; i++) {
+          if (header[i] != magic.codeUnitAt(i)) {
+            return 0;
+          }
+        }
+        return ByteData.sublistView(header).getUint32(60, Endian.big);
       } finally {
-        await executor.close();
+        await raf.close();
       }
     } catch (e) {
       debugPrint('Database user_version check error: $e');

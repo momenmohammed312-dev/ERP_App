@@ -154,13 +154,20 @@ void main() {
     await database.close();
   });
 
-  test('health endpoint works without authentication', () async {
+  test('health endpoint verifies DB readiness and reports snapshot timestamp without auth',
+      () async {
+    snapshotDir = await Directory.systemTemp.createTemp('madar_hr_health_');
+    await server.writeSnapshots(snapshotDir!);
+
     final result = await request('/api/v1/health');
 
     expect(result.statusCode, 200);
     expect(result.json['status'], 'ok');
     expect(result.json['service'], 'madar-hr-api');
     expect(result.json['version'], '1.0.0');
+    expect(result.json['database'], 'ok');
+    expect(result.json['lastSnapshotAt'], isA<String>());
+    expect(result.json['lastSnapshotError'], isNull);
     expect(result.json['timestamp'], isA<String>());
     expect(result.json.containsKey(apiKey), isFalse);
     expect(
@@ -169,6 +176,17 @@ void main() {
     );
     expect(result.headers.value('cache-control'), 'no-store');
     expect(result.headers.value('x-content-type-options'), 'nosniff');
+  });
+
+  test('health endpoint returns 503 degraded when database connection fails',
+      () async {
+    await database.close();
+
+    final result = await request('/api/v1/health');
+
+    expect(result.statusCode, 503);
+    expect(result.json['status'], 'degraded');
+    expect(result.json['database'], 'error');
   });
 
   test('employees endpoint requires auth and supports both key headers',

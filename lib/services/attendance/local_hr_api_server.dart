@@ -190,12 +190,25 @@ class LocalHrApiServer {
     }
 
     if (path == '/api/v1/health') {
-      return _ApiResponse(200, {
-        'status': 'ok',
-        'service': 'madar-hr-api',
-        'version': '1.0.0',
-        'timestamp': DateTime.now().toIso8601String(),
-      });
+      var dbHealthy = true;
+      try {
+        // Lightweight DB probe so monitoring detects locked/closed SQLite files.
+        await _reportService.listEmployeesForApi(limit: 1);
+      } catch (_) {
+        dbHealthy = false;
+      }
+      return _ApiResponse(
+        dbHealthy ? 200 : 503,
+        {
+          'status': dbHealthy ? 'ok' : 'degraded',
+          'service': 'madar-hr-api',
+          'version': '1.0.0',
+          'database': dbHealthy ? 'ok' : 'error',
+          'lastSnapshotAt': _lastSnapshotAt?.toIso8601String(),
+          'lastSnapshotError': _lastSnapshotError,
+          'timestamp': DateTime.now().toIso8601String(),
+        },
+      );
     }
 
     if (path.startsWith('/api/v1/')) {

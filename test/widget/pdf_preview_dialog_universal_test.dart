@@ -242,4 +242,65 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  test(
+    'BUG-041: sanitizeFileName strips illegal filename chars and appends .pdf',
+    () {
+      expect(
+        PdfPreviewDialog.sanitizeFileName('attendance_EMP/01:test*.pdf'),
+        'attendance_EMP_01_test_.pdf',
+      );
+      expect(
+        PdfPreviewDialog.sanitizeFileName('monthly_summary'),
+        'monthly_summary.pdf',
+      );
+      expect(PdfPreviewDialog.sanitizeFileName('   '), 'report.pdf');
+    },
+  );
+
+  testWidgets(
+    'BUG-041: cancelling saveFile picker does not fall back to auto-saving',
+    (tester) async {
+      PdfPreviewDialog.saveFilePickerOverride =
+          ({dialogTitle, fileName}) async => null;
+      addTearDown(() {
+        PdfPreviewDialog.saveFilePickerOverride = null;
+      });
+
+      late BuildContext hostContext;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) {
+                hostContext = context;
+                return const SizedBox.shrink();
+              },
+            ),
+          ),
+        ),
+      );
+
+      final future = PdfPreviewDialog.presentPdf(
+        context: hostContext,
+        title: 'تقرير اختبار الإلغاء',
+        fileName: 'cancel_check',
+        buildPdf: samplePdfBytes,
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      await tester.tap(find.text('حفظ PDF'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(find.textContaining('تم حفظ الملف'), findsNothing);
+
+      await tester.tap(find.byIcon(Icons.close));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      await future;
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
