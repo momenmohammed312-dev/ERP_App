@@ -391,6 +391,7 @@ class SettingsService {
   static const _localHrApiEnabledKey = 'local_hr_api_enabled';
   static const _localHrApiPortKey = 'local_hr_api_port';
   static const _localHrApiKeyKey = 'local_hr_api_key';
+  static const _localHrApiAllowLanKey = 'local_hr_api_allow_lan';
   static const _localHrSnapshotDirKey = 'local_hr_snapshot_dir';
 
   static Future<bool> isLocalHrApiEnabled({bool defaultValue = false}) async {
@@ -412,6 +413,18 @@ class SettingsService {
     final prefs = await SharedPreferences.getInstance();
     final safePort = port < 1024 ? 1024 : (port > 65535 ? 65535 : port);
     await prefs.setInt(_localHrApiPortKey, safePort);
+  }
+
+  /// Whether the local HR API is allowed to bind on the LAN (0.0.0.0).
+  /// Defaults to false so the server listens on loopback only.
+  static Future<bool> isLocalHrApiAllowLan({bool defaultValue = false}) async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_localHrApiAllowLanKey) ?? defaultValue;
+  }
+
+  static Future<void> setLocalHrApiAllowLan(bool allow) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_localHrApiAllowLanKey, allow);
   }
 
   static Future<String> getOrCreateLocalHrApiKey() async {

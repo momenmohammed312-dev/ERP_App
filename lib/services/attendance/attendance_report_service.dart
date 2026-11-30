@@ -1,5 +1,7 @@
 import 'package:pos_offline_desktop/core/database/app_database.dart';
 import 'package:pos_offline_desktop/core/database/dao/staff_management_dao.dart';
+import 'package:pos_offline_desktop/services/attendance/attendance_calculation_engine.dart';
+import 'package:pos_offline_desktop/services/attendance/attendance_deduction_calculator.dart';
 
 /// One attendance day as it appears in an employee report.
 class AttendanceDayEntry {
@@ -243,6 +245,75 @@ class GeneralAttendanceReport {
   };
 }
 
+/// One employee row in the weekly settlement report (7 payroll columns).
+class WeeklySettlementItem {
+  const WeeklySettlementItem({
+    required this.staffId,
+    required this.name,
+    required this.department,
+    required this.employmentType,
+    required this.basicSalary,
+    required this.workDays,
+    required this.lateHours,
+    required this.deductions,
+    required this.additions,
+    required this.loans,
+    required this.netPayable,
+  });
+
+  final String staffId;
+  final String name;
+  final String? department;
+  final String employmentType;
+  final double basicSalary;
+  final int workDays;
+  final double lateHours;
+  final double deductions;
+  final double additions;
+  final double loans;
+  final double netPayable;
+
+  Map<String, dynamic> toJson() => {
+    'staffId': staffId,
+    'name': name,
+    'department': department,
+    'employmentType': employmentType,
+    'basicSalary': basicSalary,
+    'workDays': workDays,
+    'lateHours': lateHours,
+    'deductions': deductions,
+    'additions': additions,
+    'loans': loans,
+    'netPayable': netPayable,
+  };
+}
+
+/// Weekly settlement bundle returned by
+/// `GET /api/v1/attendance/reports/weekly-settlement`.
+class WeeklySettlementReport {
+  const WeeklySettlementReport({
+    required this.fromDate,
+    required this.toDate,
+    required this.roundTo5,
+    required this.totalNetPayable,
+    required this.items,
+  });
+
+  final String fromDate;
+  final String toDate;
+  final bool roundTo5;
+  final double totalNetPayable;
+  final List<WeeklySettlementItem> items;
+
+  Map<String, dynamic> toJson() => {
+    'fromDate': fromDate,
+    'toDate': toDate,
+    'roundTo5': roundTo5,
+    'totalNetPayable': totalNetPayable,
+    'items': items.map((item) => item.toJson()).toList(),
+  };
+}
+
 /// Builds individual and general attendance reports from a single shared
 /// classification path, so both outputs always agree.
 class AttendanceReportService {
@@ -369,6 +440,186 @@ class AttendanceReportService {
     final now = DateTime.now();
     final today = _day(now);
     return generateGeneralReport(from: today, to: today, department: department);
+  }
+
+  /// Computes a weekly salary settlement (7 columns) for every active employee
+  /// in [department].
+  ///
+  /// Base pay follows the same rule as the payroll engine: daily staff are paid
+  /// `basicSalary × presentDays`, everyone else gets `basicSalary` for the
+  /// chosen period. Attendance deductions come from the shared
+  /// [computeAttendanceDeductions] calculator so the API can never disagree
+  /// with the payroll screen.
+  Future<WeeklySettlementReport> generateWeeklySettlement({
+    required DateTime from,
+    required DateTime to,
+    String? department,
+    bool roundTo5 = true,
+  }) async {
+    final fromDay = _day(from);
+    final toDay = _day(to);
+    _validateRange(fromDay, toDay);
+
+    final general = await generateGeneralReport(
+      from: fromDay,
+      to: toDay,
+      department: department,
+      activeOnly: true,
+    );
+
+    final db = _dao.attachedDatabase;
+    final allStaff = await _dao.getAllStaff();
+    final staffById = {for (final member in allStaff) member.staffId: member};
+
+    final records = await _dao.getAttendanceByDateRange(fromDay, toDay);
+    final recordsByStaff = <String, List<Attendance>>{};
+    for (final record in records) {
+      recordsByStaff.putIfAbsent(record.staffId, () => <Attendance>[]).add(
+        record,
+      );
+    }
+
+    final rewards = await _dao.getRewardsPenaltiesByDateRange(fromDay, toDay);
+    final advances = await _dao.getAdvancesByDateRange(fromDay, toDay);
+
+    final settings = <String, String>{};
+    try {
+      for (final row in await db.select(db.attendanceSettings).get()) {
+        settings[row.settingKey] = row.settingValue;
+      }
+    } catch (_) {}
+
+    final absenceMultiplier =
+        double.tryParse(settings['absence_penalty_days_multiplier'] ?? '') ??
+        1.0;
+    final absenceMode = settings['absence_deduction_mode'] == 'fixed'
+        ? 'fixed'
+        : 'day_wage';
+    final fixedAbsenceAmount =
+        double.tryParse(settings['absence_penalty_amount'] ?? '') ?? 0.0;
+    final lateMultiplier = AttendanceDeductionRules.resolveLateMultiplier(
+      double.tryParse(
+        settings['late_penalty_per_hour'] ??
+            settings['late_penalty_multiplier'] ??
+            '',
+      ),
+    );
+
+    AttendanceCalculationEngine? engine;
+    try {
+      engine = AttendanceCalculationEngine(
+        db,
+        db.attendanceDeviceDao,
+        _dao,
+      );
+    } catch (_) {
+      engine = null;
+    }
+
+    final items = <WeeklySettlementItem>[];
+    for (final summary in general.employees) {
+      final member = staffById[summary.staffId];
+      if (member == null) continue;
+
+      ScheduleConfig? schedule;
+      if (engine != null) {
+        try {
+          schedule = await engine.getScheduleForStaff(member.staffId);
+        } catch (_) {
+          schedule = null;
+        }
+      }
+
+      final deduction = computeAttendanceDeductions(
+        records: recordsByStaff[member.staffId] ?? const <Attendance>[],
+        staff: member,
+        weeklyPeriod: member.employmentType == 'weekly',
+        workStartMinutes: schedule?.workStartMinutesSinceMidnight ?? 9 * 60,
+        workEndMinutes: schedule?.workEndMinutesSinceMidnight ?? 17 * 60,
+        graceMinutes: schedule?.gracePeriodMinutes ?? 15,
+        lateMultiplier: lateMultiplier,
+        absenceMultiplier: absenceMultiplier,
+        absenceMode: absenceMode,
+        fixedAbsenceAmount: fixedAbsenceAmount,
+        standardHoursPerDay:
+            schedule?.standardHoursPerDay ??
+            AttendanceDeductionRules.defaultStandardHoursPerDay,
+        restBreakEnabled: schedule?.restBreakEnabled ?? false,
+        restBreakStartMinutes:
+            schedule?.restBreakStartMinutesSinceMidnight ?? 13 * 60,
+        restBreakEndMinutes:
+            schedule?.restBreakEndMinutesSinceMidnight ?? 14 * 60,
+      );
+
+      final overtimeMultiplier = schedule?.overtimeRateMultiplier ?? 1.5;
+      final overtimePay =
+          summary.totalOvertimeHours * deduction.hourly * overtimeMultiplier;
+
+      var rewardsTotal = 0.0;
+      var allowancesTotal = 0.0;
+      var penaltiesTotal = 0.0;
+      for (final entry in rewards) {
+        if (entry.staffId != member.staffId) continue;
+        if (entry.status.toLowerCase() != 'active') continue;
+        final amount = entry.amount ?? 0.0;
+        if (entry.category == 'allowance') {
+          allowancesTotal += amount;
+        } else if (entry.type == 'reward') {
+          rewardsTotal += amount;
+        } else if (entry.type == 'penalty') {
+          penaltiesTotal += amount;
+        }
+      }
+
+      var loansTotal = 0.0;
+      for (final advance in advances) {
+        if (advance.staffId != member.staffId) continue;
+        final status = advance.status.toLowerCase();
+        if (status != 'approved' && status != 'paid') continue;
+        loansTotal += advance.amount;
+      }
+
+      final basePay = member.employmentType == 'daily'
+          ? member.basicSalary * summary.presentDays
+          : member.basicSalary;
+      final additions = overtimePay + rewardsTotal + allowancesTotal;
+      final deductions = deduction.total + penaltiesTotal;
+      final netBeforeRounding = basePay + additions - deductions - loansTotal;
+      var netPayable = netBeforeRounding < 0 ? 0.0 : netBeforeRounding;
+      if (roundTo5 && netPayable > 0) {
+        netPayable = (netPayable / 5).ceil() * 5.0;
+      }
+
+      items.add(
+        WeeklySettlementItem(
+          staffId: member.staffId,
+          name: member.name,
+          department: member.department,
+          employmentType: member.employmentType,
+          basicSalary: _round2(member.basicSalary),
+          workDays: summary.presentDays,
+          lateHours: _round2(summary.totalLateMinutes / 60.0),
+          deductions: _round2(deductions),
+          additions: _round2(additions),
+          loans: _round2(loansTotal),
+          netPayable: _round2(netPayable),
+        ),
+      );
+    }
+
+    items.sort((a, b) => a.staffId.compareTo(b.staffId));
+    final totalNet = items.fold<double>(
+      0.0,
+      (sum, item) => sum + item.netPayable,
+    );
+
+    return WeeklySettlementReport(
+      fromDate: _formatDay(fromDay),
+      toDate: _formatDay(toDay),
+      roundTo5: roundTo5,
+      totalNetPayable: _round2(totalNet),
+      items: items,
+    );
   }
 
   Future<List<String>> listDepartments() async {

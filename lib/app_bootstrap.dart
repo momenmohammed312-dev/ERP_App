@@ -136,10 +136,12 @@ Future<void> bootstrapApp({Flavor? flavor}) async {
       }
       final port = await SettingsService.getLocalHrApiPort();
       final apiKey = await SettingsService.getOrCreateLocalHrApiKey();
+      final allowLanAccess = await SettingsService.isLocalHrApiAllowLan();
       final server = LocalHrApiServer(
         AttendanceReportService(db.staffManagementDao),
         apiKeyProvider: SettingsService.getOrCreateLocalHrApiKey,
         staffReportsService: StaffReportsCenterService(db),
+        allowLanAccess: allowLanAccess,
       );
       await server.start(port: port, apiKey: apiKey);
       final snapshotDir = await SettingsService.getLocalHrSnapshotDir();

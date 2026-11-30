@@ -1,0 +1,299 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:drift/drift.dart' hide isNull, isNotNull;
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pos_offline_desktop/core/database/app_database.dart';
+import 'package:pos_offline_desktop/services/attendance/attendance_report_service.dart';
+import 'package:pos_offline_desktop/services/attendance/local_hr_api_server.dart';
+
+class _ApiResult {
+  const _ApiResult(this.statusCode, this.json);
+
+  final int statusCode;
+  final Map<String, dynamic> json;
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  const apiKey = 'weekly-settlement-test-key-0123456789';
+
+  late AppDatabase database;
+  late AttendanceReportService service;
+  late HttpClient client;
+
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  final yesterday = today.subtract(const Duration(days: 1));
+  final from = today.subtract(const Duration(days: 6));
+
+  String dateText(DateTime date) =>
+      '${date.year.toString().padLeft(4, '0')}-'
+      '${date.month.toString().padLeft(2, '0')}-'
+      '${date.day.toString().padLeft(2, '0')}';
+
+  Future<void> addStaff(String staffId, String name, String department) {
+    final createdAt = DateTime(2026, 1, 1);
+    return database.staffManagementDao.addStaff(
+      StaffTableCompanion.insert(
+        staffId: staffId,
+        name: name,
+        department: Value(department),
+        position: 'Operator',
+        employmentType: 'full_time',
+        basicSalary: 3000.0,
+        hireDate: createdAt,
+        status: 'active',
+        createdAt: createdAt,
+        updatedAt: createdAt,
+        isActive: const Value(true),
+      ),
+    );
+  }
+
+  Future<void> addAttendance({
+    required String staffId,
+    required DateTime date,
+    required String status,
+    int lateMinutes = 0,
+    double overtimeHours = 0,
+    double? workingHours,
+  }) {
+    final createdAt = DateTime(2026, 1, 1);
+    return database.staffManagementDao.addAttendance(
+      AttendanceTableCompanion.insert(
+        staffId: staffId,
+        date: date,
+        status: status,
+        workingHours: Value(workingHours),
+        lateMinutes: Value(lateMinutes),
+        overtimeHours: Value(overtimeHours),
+        createdAt: createdAt,
+        updatedAt: createdAt,
+      ),
+    );
+  }
+
+  Future<void> addRewardPenalty({
+    required String staffId,
+    required String type,
+    required String category,
+    required double amount,
+  }) {
+    final createdAt = DateTime(2026, 1, 1);
+    return database.into(database.rewardsPenalties).insert(
+      RewardsPenaltiesCompanion.insert(
+        staffId: staffId,
+        type: type,
+        category: category,
+        title: 'Synthetic $type',
+        amount: Value(amount),
+        incidentDate: today,
+        issuedBy: 'TEST',
+        status: 'active',
+        effectiveDate: today,
+        createdAt: createdAt,
+        updatedAt: createdAt,
+      ),
+    );
+  }
+
+  Future<void> addAdvance({
+    required String staffId,
+    required double amount,
+    required String status,
+  }) {
+    final createdAt = DateTime(2026, 1, 1);
+    return database.staffManagementDao.addAdvance(
+      StaffAdvancesCompanion.insert(
+        staffId: staffId,
+        amount: amount,
+        requestDate: today,
+        status: status,
+        createdAt: createdAt,
+        updatedAt: createdAt,
+      ),
+    );
+  }
+
+  Future<_ApiResult> request(
+    String path, {
+    required int port,
+    String? apiKeyHeader,
+  }) async {
+    final uri = Uri.parse('http://127.0.0.1:$port$path');
+    final outgoing = await client.getUrl(uri);
+    if (apiKeyHeader != null) {
+      outgoing.headers.set('X-API-Key', apiKeyHeader);
+    }
+    final incoming = await outgoing.close();
+    final body = await utf8.decoder.bind(incoming).join();
+    return _ApiResult(
+      incoming.statusCode,
+      body.isEmpty ? <String, dynamic>{} : jsonDecode(body) as Map<String, dynamic>,
+    );
+  }
+
+  setUp(() async {
+    HttpOverrides.global = null;
+    database = AppDatabase(NativeDatabase.memory());
+    service = AttendanceReportService(database.staffManagementDao);
+
+    await addStaff('SYN-WS1', 'Synthetic Employee', 'Operations');
+    await addAttendance(
+      staffId: 'SYN-WS1',
+      date: today,
+      status: 'present',
+      lateMinutes: 90,
+      overtimeHours: 2.0,
+      workingHours: 8.0,
+    );
+    await addAttendance(staffId: 'SYN-WS1', date: yesterday, status: 'absent');
+
+    await addRewardPenalty(
+      staffId: 'SYN-WS1',
+      type: 'reward',
+      category: 'performance',
+      amount: 100.0,
+    );
+    await addRewardPenalty(
+      staffId: 'SYN-WS1',
+      type: 'penalty',
+      category: 'attendance',
+      amount: 20.0,
+    );
+    await addRewardPenalty(
+      staffId: 'SYN-WS1',
+      type: 'reward',
+      category: 'allowance',
+      amount: 50.0,
+    );
+    await addAdvance(
+      staffId: 'SYN-WS1',
+      amount: 200.0,
+      status: 'approved',
+    );
+
+    client = HttpClient();
+  });
+
+  tearDown(() async {
+    client.close();
+    await database.close();
+  });
+
+  test('weekly settlement returns 403 when salary export is disabled', () async {
+    final server = LocalHrApiServer(service, allowSalaryApiExport: false);
+    final port = await server.start(port: 0, apiKey: apiKey);
+    try {
+      final result = await request(
+        '/api/v1/attendance/reports/weekly-settlement'
+        '?from=${dateText(from)}&to=${dateText(today)}',
+        port: port,
+        apiKeyHeader: apiKey,
+      );
+
+      expect(result.statusCode, 403);
+      final error = result.json['error'] as Map<String, dynamic>;
+      expect(error['code'], 'SALARY_ACCESS_DENIED');
+    } finally {
+      await server.stop();
+    }
+  });
+
+  test('weekly settlement returns the 7 columns and applies roundTo5', () async {
+    final server = LocalHrApiServer(service, allowSalaryApiExport: true);
+    final port = await server.start(port: 0, apiKey: apiKey);
+    try {
+      final rounded = await request(
+        '/api/v1/attendance/reports/weekly-settlement'
+        '?from=${dateText(from)}&to=${dateText(today)}'
+        '&department=Operations&roundTo5=true',
+        port: port,
+        apiKeyHeader: apiKey,
+      );
+
+      expect(rounded.statusCode, 200);
+      final data = rounded.json['data'] as Map<String, dynamic>;
+      expect(data['fromDate'], dateText(from));
+      expect(data['toDate'], dateText(today));
+      expect(data['roundTo5'], isTrue);
+      expect(data['items'], isA<List<dynamic>>());
+      final items = data['items'] as List<dynamic>;
+      expect(items.length, 1);
+      final item = items.single as Map<String, dynamic>;
+
+      for (final key in const [
+        'staffId',
+        'name',
+        'department',
+        'employmentType',
+        'basicSalary',
+        'workDays',
+        'lateHours',
+        'deductions',
+        'additions',
+        'loans',
+        'netPayable',
+      ]) {
+        expect(item.containsKey(key), isTrue, reason: 'missing $key');
+      }
+
+      expect(item['staffId'], 'SYN-WS1');
+      expect(item['workDays'], 1);
+      expect((item['lateHours'] as num).toDouble(), closeTo(1.5, 0.001));
+      expect((item['deductions'] as num).toDouble(), closeTo(120.0, 0.001));
+      expect((item['additions'] as num).toDouble(), closeTo(187.5, 0.001));
+      expect((item['loans'] as num).toDouble(), closeTo(200.0, 0.001));
+      expect((item['netPayable'] as num).toDouble(), closeTo(2870.0, 0.001));
+      expect(
+        (data['totalNetPayable'] as num).toDouble(),
+        closeTo(2870.0, 0.001),
+      );
+
+      final raw = await request(
+        '/api/v1/attendance/reports/weekly-settlement'
+        '?from=${dateText(from)}&to=${dateText(today)}'
+        '&department=Operations&roundTo5=false',
+        port: port,
+        apiKeyHeader: apiKey,
+      );
+      expect(raw.statusCode, 200);
+      final rawData = raw.json['data'] as Map<String, dynamic>;
+      expect(rawData['roundTo5'], isFalse);
+      final rawItems = rawData['items'] as List<dynamic>;
+      final rawItem = rawItems.single as Map<String, dynamic>;
+      expect(
+        (rawItem['netPayable'] as num).toDouble(),
+        closeTo(2867.5, 0.001),
+      );
+    } finally {
+      await server.stop();
+    }
+  });
+
+  test('server starts and stops cleanly with LAN access on and off', () async {
+    final loopbackServer = LocalHrApiServer(
+      service,
+      allowLanAccess: false,
+    );
+    final loopbackPort = await loopbackServer.start(port: 0, apiKey: apiKey);
+    expect(loopbackServer.isRunning, isTrue);
+    expect(loopbackServer.boundPort, loopbackPort);
+    await loopbackServer.stop();
+    expect(loopbackServer.isRunning, isFalse);
+
+    final lanServer = LocalHrApiServer(service, allowLanAccess: true);
+    final lanPort = await lanServer.start(port: 0, apiKey: apiKey);
+    expect(lanServer.isRunning, isTrue);
+    expect(lanServer.allowLanAccess, isTrue);
+
+    final health = await request('/api/v1/health', port: lanPort);
+    expect(health.statusCode, 200);
+
+    await lanServer.stop();
+    expect(lanServer.isRunning, isFalse);
+  });
+}

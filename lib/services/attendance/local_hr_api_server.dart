@@ -11,6 +11,7 @@ class LocalHrApiServer {
     Future<String> Function()? apiKeyProvider,
     StaffReportsCenterService? staffReportsService,
     this.allowSalaryApiExport = false,
+    this.allowLanAccess = false,
   })  : _apiKeyProvider = apiKeyProvider,
         _staffReportsService = staffReportsService;
 
@@ -20,6 +21,10 @@ class LocalHrApiServer {
   final Future<String> Function()? _apiKeyProvider;
   final StaffReportsCenterService? _staffReportsService;
   final bool allowSalaryApiExport;
+
+  /// When true the server binds to `0.0.0.0` (reachable from the LAN) instead
+  /// of `127.0.0.1`. `X-API-Key` enforcement stays mandatory either way.
+  bool allowLanAccess;
 
   HttpServer? _server;
   String _apiKey = '';
@@ -52,7 +57,10 @@ class LocalHrApiServer {
       return existing.port;
     }
 
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
+    final server = await HttpServer.bind(
+      allowLanAccess ? InternetAddress.anyIPv4 : InternetAddress.loopbackIPv4,
+      port,
+    );
     _server = server;
     _startedAt = DateTime.now();
     activeInstance = this;
@@ -77,6 +85,12 @@ class LocalHrApiServer {
 
   void updateApiKey(String apiKey) {
     _apiKey = apiKey.trim();
+  }
+
+  /// Updates the bind scope for the next [start]. A running server must be
+  /// stopped and restarted to actually change the interface it listens on.
+  void updateAllowLanAccess(bool value) {
+    allowLanAccess = value;
   }
 
   Future<void> writeSnapshots(Directory outputDir) {
@@ -266,6 +280,36 @@ class LocalHrApiServer {
         to: to,
         department: query['department'],
         statusFilter: query['status'],
+      );
+      return _ApiResponse(200, {'data': report.toJson()});
+    }
+
+    if (path == '/api/v1/attendance/reports/weekly-settlement') {
+      if (!allowSalaryApiExport) {
+        return _salaryAccessDenied();
+      }
+      final now = DateTime.now();
+      final from = query.containsKey('from') && query['from']!.isNotEmpty
+          ? _parseIsoDate(query['from'])
+          : _startOfWeek(now);
+      final to = query.containsKey('to') && query['to']!.isNotEmpty
+          ? _parseIsoDate(query['to'])
+          : DateTime(now.year, now.month, now.day);
+      if (from == null || to == null) {
+        return _badRequest(
+          'Valid from and to dates in YYYY-MM-DD format are required.',
+        );
+      }
+      if (from.isAfter(to)) {
+        return _badRequest('from date must not be after to date.');
+      }
+      final roundText = query['roundTo5']?.trim().toLowerCase();
+      final roundTo5 = roundText != 'false' && roundText != '0';
+      final report = await _reportService.generateWeeklySettlement(
+        from: from,
+        to: to,
+        department: query['department'],
+        roundTo5: roundTo5,
       );
       return _ApiResponse(200, {'data': report.toJson()});
     }
@@ -493,6 +537,13 @@ class LocalHrApiServer {
           query['include_salaries'] == 'true' ||
           query['include_salaries'] == '1',
     );
+  }
+
+  DateTime _startOfWeek(DateTime value) {
+    final day = DateTime(value.year, value.month, value.day);
+    // DateTime.weekday: Monday = 1 ... Sunday = 7. Start the week on Sunday.
+    final daysSinceSunday = day.weekday % 7;
+    return day.subtract(Duration(days: daysSinceSunday));
   }
 
   DateTime? _parseIsoDate(String? value) {

@@ -32,6 +32,7 @@ const _apiEndpoints = <String>[
   '/api/v1/employees',
   '/api/v1/attendance/reports/today',
   '/api/v1/attendance/reports/general',
+  '/api/v1/attendance/reports/weekly-settlement',
   '/api/v1/attendance/reports/employee/{staffId}',
 ];
 
@@ -1217,6 +1218,7 @@ class _LocalHrApiSettingsDialogState
     text: '47821',
   );
   bool _enabled = false;
+  bool _allowLan = false;
   bool _showKey = false;
   bool _busy = false;
   String _apiKey = '';
@@ -1241,6 +1243,7 @@ class _LocalHrApiSettingsDialogState
       SettingsService.getLocalHrApiPort(),
       SettingsService.getOrCreateLocalHrApiKey(),
       SettingsService.getLocalHrSnapshotDir(),
+      SettingsService.isLocalHrApiAllowLan(),
     ]);
     if (!mounted) return;
     setState(() {
@@ -1248,6 +1251,7 @@ class _LocalHrApiSettingsDialogState
       _portController.text = '${results[1] as int}';
       _apiKey = results[2] as String;
       _snapshotDir = results[3] as String?;
+      _allowLan = results[4] as bool;
     });
   }
 
@@ -1257,6 +1261,7 @@ class _LocalHrApiSettingsDialogState
     return _server ??= LocalHrApiServer(
       AttendanceReportService(ref.read(appDatabaseProvider).staffManagementDao),
       apiKeyProvider: SettingsService.getOrCreateLocalHrApiKey,
+      allowLanAccess: _allowLan,
     );
   }
 
@@ -1273,7 +1278,8 @@ class _LocalHrApiSettingsDialogState
       await SettingsService.setLocalHrApiEnabled(value);
       if (value) {
         final key = await SettingsService.getOrCreateLocalHrApiKey();
-        await _serverInstance().start(port: port, apiKey: key);
+        final server = _serverInstance()..updateAllowLanAccess(_allowLan);
+        await server.start(port: port, apiKey: key);
         if (!mounted) return;
         setState(() => _apiKey = key);
       } else {
@@ -1282,6 +1288,28 @@ class _LocalHrApiSettingsDialogState
       if (mounted) setState(() => _enabled = value);
     } catch (error) {
       _showMessage('تعذر تغيير حالة الـ API: $error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _toggleLan(bool value) async {
+    setState(() => _busy = true);
+    try {
+      await SettingsService.setLocalHrApiAllowLan(value);
+      final server = LocalHrApiServer.activeInstance ?? _server;
+      final port = int.tryParse(_portController.text.trim()) ?? 47821;
+      if (server != null && server.isRunning) {
+        final key = await SettingsService.getOrCreateLocalHrApiKey();
+        await server.stop();
+        server.updateAllowLanAccess(value);
+        await server.start(port: port, apiKey: key);
+      } else {
+        server?.updateAllowLanAccess(value);
+      }
+      if (mounted) setState(() => _allowLan = value);
+    } catch (error) {
+      _showMessage('تعذر تغيير إعداد الشبكة المحلية: $error');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -1339,8 +1367,11 @@ class _LocalHrApiSettingsDialogState
 
   @override
   Widget build(BuildContext context) {
-    final running = LocalHrApiServer.activeInstance?.isRunning == true;
-    final boundPort = LocalHrApiServer.activeInstance?.boundPort;
+    final runningServer = LocalHrApiServer.activeInstance;
+    final running = runningServer?.isRunning == true;
+    final boundPort = runningServer?.boundPort;
+    final lanActive = runningServer?.allowLanAccess ?? _allowLan;
+    final host = lanActive ? '0.0.0.0' : '127.0.0.1';
     return Directionality(
       textDirection: TextDirection.rtl,
       child: AlertDialog(
@@ -1370,7 +1401,7 @@ class _LocalHrApiSettingsDialogState
                   ),
                   child: Text(
                     running
-                        ? 'يعمل على http://127.0.0.1:${boundPort ?? _portController.text}'
+                        ? 'يعمل على http://$host:${boundPort ?? _portController.text}'
                         : 'متوقف',
                     textDirection: running ? TextDirection.ltr : TextDirection.rtl,
                     style: TextStyle(
@@ -1389,6 +1420,18 @@ class _LocalHrApiSettingsDialogState
                   ),
                   subtitle: Text(
                     'الاستماع على 127.0.0.1 فقط',
+                    style: TextStyle(color: context.textSecondary, fontSize: 12),
+                  ),
+                ),
+                SwitchListTile(
+                  value: _allowLan,
+                  onChanged: _busy ? null : _toggleLan,
+                  title: Text(
+                    'السماح بالاتصال من الشبكة المحلية (LAN)',
+                    style: TextStyle(color: context.textPrimary),
+                  ),
+                  subtitle: Text(
+                    'عند التفعيل يستمع على 0.0.0.0 مع إلزام مفتاح API',
                     style: TextStyle(color: context.textSecondary, fontSize: 12),
                   ),
                 ),
