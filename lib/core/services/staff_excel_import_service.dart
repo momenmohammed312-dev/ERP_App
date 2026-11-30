@@ -45,6 +45,8 @@ class StaffExcelRowValidation {
   final List<String> errors;
   final String? resolvedStaffId; // بعد التوليد لو فاضي
   final DateTime resolvedHireDate;
+  /// عندما يكون رقم البصمة مربوطاً مسبقاً بنفس الجهاز ويُسمح بالتحديث.
+  final String? existingLinkedStaffId;
 
   StaffExcelRowValidation({
     required this.row,
@@ -52,7 +54,10 @@ class StaffExcelRowValidation {
     required this.errors,
     this.resolvedStaffId,
     required this.resolvedHireDate,
+    this.existingLinkedStaffId,
   });
+
+  bool get willUpdateExistingStaff => existingLinkedStaffId != null;
 }
 
 /// معاينة كاملة قبل الكتابة
@@ -71,14 +76,18 @@ class StaffExcelPreview {
 class StaffExcelImportResult {
   final int addedStaff;
   final int addedMappings;
+  final int updatedStaff;
   final List<String> errors; // كل صف فشل + السبب
   final List<String> addedStaffIds;
+  final List<String> updatedStaffIds;
 
   StaffExcelImportResult({
     required this.addedStaff,
     required this.addedMappings,
+    required this.updatedStaff,
     required this.errors,
     required this.addedStaffIds,
+    required this.updatedStaffIds,
   });
 }
 
@@ -141,6 +150,13 @@ class StaffExcelImportService {
     return v.toString().trim();
   }
 
+  String _normalizeExternalId(String value) => value.trim();
+
+  String _normalizeName(String value) =>
+      value.trim().replaceAll(RegExp(r'\s+'), ' ');
+
+  String _nameKey(String value) => _normalizeName(value).toLowerCase();
+
   double? _parseSalary(String s) {
     if (s.isEmpty) return null;
     final cleaned = s.replaceAll(',', '').replaceAll(' ', '');
@@ -184,7 +200,11 @@ class StaffExcelImportService {
   }
 
   /// قراءة + تحقق بدون كتابة (dry-run)
-  Future<StaffExcelPreview> preview(String filePath, {required int deviceId}) async {
+  Future<StaffExcelPreview> preview(
+    String filePath, {
+    required int deviceId,
+    bool updateExistingLinked = false,
+  }) async {
     final bytes = await File(filePath).readAsBytes();
     final excel = Excel.decodeBytes(bytes);
     if (excel.tables.isEmpty) {
@@ -246,25 +266,36 @@ class StaffExcelImportService {
     final idxEmpType = idxOf('employmentType');
 
     // جهّز بيانات موجودة مسبقاً للتحقق
-    final existingStaffIds = (await db.staffManagementDao.getAllStaff()).map((s) => s.staffId).toSet();
-    final existingExternalForDevice = (await db.attendanceDeviceDao.getMappingsForDevice(deviceId)).map((m) => m.externalUserId).toSet();
+    final allStaff = await db.staffManagementDao.getAllStaff();
+    final existingStaffIds = allStaff.map((s) => s.staffId).toSet();
+    final activeStaff = allStaff
+        .where((s) => s.isActive && s.status == 'active')
+        .toList();
+    final existingNameKeys = activeStaff.map((s) => _nameKey(s.name)).toSet();
+    final deviceMappings =
+        await db.attendanceDeviceDao.getMappingsForDevice(deviceId);
+    final existingExternalMap = <String, StaffBiometricMapping>{
+      for (final m in deviceMappings) _normalizeExternalId(m.externalUserId): m,
+    };
 
     final seenExternalInFile = <String>{};
     final seenStaffIdInFile = <String>{};
+    final seenNameInFile = <String>{};
     final validations = <StaffExcelRowValidation>[];
 
     for (int r = 1; r < sheet.rows.length; r++) {
       final row = sheet.rows[r];
-      String getCell(int idx) => idx >= 0 && idx < row.length ? _cellString(row[idx]) : '';
+      String getCell(int idx) =>
+          idx >= 0 && idx < row.length ? _cellString(row[idx]) : '';
       Data? getCellData(int idx) => idx >= 0 && idx < row.length ? row[idx] : null;
 
-      final staffIdRaw = getCell(idxStaffId);
-      final name = getCell(idxName);
-      final position = getCell(idxPosition);
+      final staffIdRaw = getCell(idxStaffId).trim();
+      final name = _normalizeName(getCell(idxName));
+      final position = getCell(idxPosition).trim();
       final salaryStr = getCell(idxSalary);
       final hireStr = getCell(idxHireDate);
       final hireCell = getCellData(idxHireDate);
-      final externalId = getCell(idxExternal);
+      final externalId = _normalizeExternalId(getCell(idxExternal));
       final phone = getCell(idxPhone);
       final email = getCell(idxEmail);
       final nationalId = getCell(idxNational);
@@ -278,29 +309,56 @@ class StaffExcelImportService {
       final salary = _parseSalary(salaryStr);
       if (salary == null) errors.add('المرتب الأساسي إجباري ورقم صحيح');
       if (externalId.isEmpty) errors.add('رقم البصمة إجباري');
-      DateTime? hireDate = _parseHireDate(hireCell, hireStr);
+      final hireDate = _parseHireDate(hireCell, hireStr);
       final resolvedHireDate = hireDate ?? DateTime.now();
-      // لو staffId موجود في الملف مكرر
-      if (staffIdRaw.isNotEmpty) {
-        if (seenStaffIdInFile.contains(staffIdRaw)) errors.add('كود الموظف مكرر داخل الملف: $staffIdRaw');
-        if (existingStaffIds.contains(staffIdRaw)) errors.add('كود الموظف موجود مسبقاً في النظام: $staffIdRaw');
-      }
+
+      final nameKey = _nameKey(name);
+      String? existingLinkedStaffId;
       if (externalId.isNotEmpty) {
-        if (seenExternalInFile.contains(externalId)) errors.add('رقم البصمة مكرر داخل الملف: $externalId');
-        if (existingExternalForDevice.contains(externalId)) errors.add('رقم البصمة موجود مسبقاً لنفس الجهاز: $externalId');
+        if (seenExternalInFile.contains(externalId)) {
+          errors.add('رقم البصمة مكرر داخل الملف: $externalId');
+        }
+        final existingMapping = existingExternalMap[externalId];
+        if (existingMapping != null) {
+          if (updateExistingLinked) {
+            existingLinkedStaffId = existingMapping.staffId;
+          } else {
+            errors.add(
+              'رقم البصمة موجود مسبقاً لنفس الجهاز: $externalId (مربوط بالموظف ${existingMapping.staffId})',
+            );
+          }
+        }
       }
+
+      if (name.isNotEmpty) {
+        if (seenNameInFile.contains(nameKey)) {
+          errors.add('اسم الموظف مكرر داخل الملف: $name');
+        }
+        final linkedStaff = existingLinkedStaffId != null
+            ? await db.staffManagementDao.getStaffById(existingLinkedStaffId)
+            : null;
+        final sameLinkedName = linkedStaff != null &&
+            _nameKey(linkedStaff.name) == nameKey;
+        if (existingNameKeys.contains(nameKey) && !sameLinkedName) {
+          errors.add('اسم الموظف موجود مسبقاً في النظام: $name');
+        }
+      }
+
+      if (staffIdRaw.isNotEmpty) {
+        if (seenStaffIdInFile.contains(staffIdRaw)) {
+          errors.add('كود الموظف مكرر داخل الملف: $staffIdRaw');
+        }
+        if (existingStaffIds.contains(staffIdRaw)) {
+          errors.add('كود الموظف موجود مسبقاً في النظام: $staffIdRaw');
+        }
+      }
+
       // سجّل seen حتى لو فيه خطأ عشان نكشف التكرار اللاحق
       if (externalId.isNotEmpty) seenExternalInFile.add(externalId);
       if (staffIdRaw.isNotEmpty) seenStaffIdInFile.add(staffIdRaw);
+      if (name.isNotEmpty) seenNameInFile.add(nameKey);
 
-      // توليد staffId لو فاضي (للعرض فقط، التوليد الحقيقي عند الاستيراد قد يختلف لو اتضاف صفوف قبله)
-      String? resolvedStaffId;
-      if (staffIdRaw.isNotEmpty) {
-        resolvedStaffId = staffIdRaw;
-      } else if (errors.isEmpty) {
-        // معاينة: نعرض STAFF#### متوقع (تقريبي)
-        resolvedStaffId = null; // سيتولد عند الاستيراد
-      }
+      final resolvedStaffId = staffIdRaw.isNotEmpty ? staffIdRaw : null;
 
       final rowObj = StaffExcelRow(
         excelRowNumber: r + 1,
@@ -325,6 +383,7 @@ class StaffExcelImportService {
         errors: errors,
         resolvedStaffId: resolvedStaffId,
         resolvedHireDate: resolvedHireDate,
+        existingLinkedStaffId: existingLinkedStaffId,
       ));
     }
 
@@ -334,99 +393,197 @@ class StaffExcelImportService {
   }
 
   /// تنفيذ الاستيراد الفعلي — يكتب فقط الصفوف الصالحة حسب نفس قواعد preview
-  Future<StaffExcelImportResult> import(StaffExcelPreview preview, {required int deviceId}) async {
+  Future<StaffExcelImportResult> import(
+    StaffExcelPreview preview, {
+    required int deviceId,
+    bool updateExistingLinked = false,
+  }) async {
     int addedStaff = 0;
     int addedMappings = 0;
+    int updatedStaff = 0;
     final errors = <String>[];
     final addedIds = <String>[];
+    final updatedIds = <String>[];
 
-    // أعد التحقق من التكرارات داخل preview نفسه (حماية إضافية)
-    final existingStaffIds = (await db.staffManagementDao.getAllStaff()).map((s) => s.staffId).toSet();
-    final existingExternalForDevice = (await db.attendanceDeviceDao.getMappingsForDevice(deviceId)).map((m) => m.externalUserId).toSet();
+    final allStaff = await db.staffManagementDao.getAllStaff();
+    final existingStaffIds = allStaff.map((s) => s.staffId).toSet();
+    final existingNameKeys = allStaff
+        .where((s) => s.isActive && s.status == 'active')
+        .map((s) => _nameKey(s.name))
+        .toSet();
+    final deviceMappings =
+        await db.attendanceDeviceDao.getMappingsForDevice(deviceId);
+    final existingExternalMap = <String, StaffBiometricMapping>{
+      for (final m in deviceMappings) _normalizeExternalId(m.externalUserId): m,
+    };
     final seenExternal = <String>{};
     final seenStaff = <String>{};
+    final seenName = <String>{};
 
     for (final v in preview.rows) {
       if (!v.isValid) {
-        errors.add('صف ${v.row.excelRowNumber}: ${v.errors.join('، ')} — لم يتم استيراده');
+        errors.add(
+          'صف ${v.row.excelRowNumber}: ${v.errors.join('، ')} — لم يتم استيراده',
+        );
         continue;
       }
       final row = v.row;
-      // تحقق لحظي قبل الكتابة (حماية من سباق)
-      if (row.externalId.isEmpty) {
+      final externalId = _normalizeExternalId(row.externalId);
+      final name = _normalizeName(row.name);
+      final nameKey = _nameKey(name);
+
+      if (externalId.isEmpty) {
         errors.add('صف ${row.excelRowNumber}: رقم البصمة فاضي');
         continue;
       }
-      if (seenExternal.contains(row.externalId) || existingExternalForDevice.contains(row.externalId)) {
-        errors.add('صف ${row.excelRowNumber}: رقم البصمة ${row.externalId} مكرر — لم يتم استيراده');
+      if (seenExternal.contains(externalId)) {
+        errors.add(
+          'صف ${row.excelRowNumber}: رقم البصمة $externalId مكرر داخل الملف — لم يتم استيراده',
+        );
         continue;
       }
-      String staffId = row.staffIdRaw ?? '';
+
+      final existingMapping = existingExternalMap[externalId];
+      if (existingMapping != null) {
+        if (!updateExistingLinked) {
+          errors.add(
+            'صف ${row.excelRowNumber}: رقم البصمة $externalId موجود مسبقاً لنفس الجهاز — لم يتم استيراده',
+          );
+          continue;
+        }
+        if (seenName.contains(nameKey)) {
+          errors.add(
+            'صف ${row.excelRowNumber}: اسم الموظف $name مكرر داخل الملف — لم يتم استيراده',
+          );
+          continue;
+        }
+        try {
+          final updated = await db.transaction(() async {
+            final existingStaff = await db.staffManagementDao
+                .getStaffById(existingMapping.staffId);
+            if (existingStaff == null) {
+              throw Exception('الموظف المرتبط غير موجود');
+            }
+            final existingNameKey = _nameKey(existingStaff.name);
+            if (existingNameKeys.contains(nameKey) &&
+                existingNameKey != nameKey) {
+              throw Exception('اسم الموظف موجود مسبقاً في النظام: $name');
+            }
+            final now = DateTime.now();
+            await db.staffManagementDao.updateStaff(
+              existingStaff.copyWith(
+                name: name,
+                position: row.position.trim(),
+                basicSalary: row.basicSalary,
+                department: Value(row.department),
+                employmentType: row.employmentType?.isNotEmpty == true
+                    ? row.employmentType!
+                    : existingStaff.employmentType,
+                updatedAt: now,
+              ),
+            );
+            return existingStaff.staffId;
+          });
+          updatedStaff++;
+          updatedIds.add(updated);
+          seenExternal.add(externalId);
+          existingNameKeys.add(nameKey);
+          seenName.add(nameKey);
+        } catch (e) {
+          errors.add(
+            'صف ${row.excelRowNumber}: فشل تحديث الموظف المرتبط برقم البصمة $externalId — $e',
+          );
+        }
+        continue;
+      }
+
+      if (seenName.contains(nameKey) || existingNameKeys.contains(nameKey)) {
+        errors.add(
+          'صف ${row.excelRowNumber}: اسم الموظف $name مكرر — لم يتم استيراده',
+        );
+        continue;
+      }
+
+      String staffId = row.staffIdRaw?.trim() ?? '';
       if (staffId.isEmpty) {
         staffId = await _generateStaffId();
-        // تأكد ما اتكررش في نفس الاستيراد
         while (existingStaffIds.contains(staffId) || seenStaff.contains(staffId)) {
           staffId = await _generateStaffId();
         }
       } else {
         if (existingStaffIds.contains(staffId) || seenStaff.contains(staffId)) {
-          errors.add('صف ${row.excelRowNumber}: كود الموظف $staffId موجود مسبقاً — لم يتم استيراده');
+          errors.add(
+            'صف ${row.excelRowNumber}: كود الموظف $staffId موجود مسبقاً — لم يتم استيراده',
+          );
           continue;
         }
       }
 
       try {
-        final now = DateTime.now();
-        await db.staffManagementDao.addStaff(StaffTableCompanion.insert(
-          staffId: staffId,
-          name: row.name,
-          position: row.position,
-          employmentType: row.employmentType?.isNotEmpty == true ? row.employmentType! : 'full_time',
-          basicSalary: row.basicSalary,
-          hireDate: row.hireDate,
-          status: 'active',
-          nationalId: Value(row.nationalId),
-          phone: Value(row.phone),
-          email: Value(row.email),
-          address: Value(row.address),
-          department: Value(row.department),
-          createdAt: now,
-          updatedAt: now,
-        ));
+        await db.transaction(() async {
+          final now = DateTime.now();
+          await db.staffManagementDao.addStaff(StaffTableCompanion.insert(
+            staffId: staffId,
+            name: name,
+            position: row.position.trim(),
+            employmentType: row.employmentType?.isNotEmpty == true
+                ? row.employmentType!
+                : 'full_time',
+            basicSalary: row.basicSalary,
+            hireDate: row.hireDate,
+            status: 'active',
+            nationalId: Value(row.nationalId),
+            phone: Value(row.phone),
+            email: Value(row.email),
+            address: Value(row.address),
+            department: Value(row.department),
+            createdAt: now,
+            updatedAt: now,
+          ));
+          await db.attendanceDeviceDao.addMapping(
+            StaffBiometricMappingsCompanion.insert(
+              staffId: staffId,
+              deviceId: deviceId,
+              externalUserId: externalId,
+              enrollmentStatus: 'enrolled',
+              enrolledAt: Value(now),
+              createdAt: now,
+              updatedAt: now,
+            ),
+          );
+        });
         addedStaff++;
+        addedMappings++;
         existingStaffIds.add(staffId);
-        seenStaff.add(staffId);
-        addedIds.add(staffId);
-      } catch (e) {
-        errors.add('صف ${row.excelRowNumber}: فشل إضافة الموظف $staffId — $e');
-        continue;
-      }
-
-      try {
-        final now = DateTime.now();
-        await db.attendanceDeviceDao.addMapping(StaffBiometricMappingsCompanion.insert(
+        existingExternalMap[externalId] = StaffBiometricMapping(
+          id: -1,
           staffId: staffId,
           deviceId: deviceId,
-          externalUserId: row.externalId,
+          externalUserId: externalId,
           enrollmentStatus: 'enrolled',
-          enrolledAt: Value(now),
-          createdAt: now,
-          updatedAt: now,
-        ));
-        addedMappings++;
-        existingExternalForDevice.add(row.externalId);
-        seenExternal.add(row.externalId);
+          isPrimary: false,
+          createdAt: DateTime.now(),
+          updatedAt: DateTime.now(),
+        );
+        existingNameKeys.add(nameKey);
+        seenStaff.add(staffId);
+        seenExternal.add(externalId);
+        seenName.add(nameKey);
+        addedIds.add(staffId);
       } catch (e) {
-        errors.add('صف ${row.excelRowNumber}: الموظف $staffId اتضاف لكن ربط البصمة ${row.externalId} فشل — $e (راجع يدوياً من إدارة البصمة)');
-        // لا نحذف الموظف — نوضح في التقرير
+        errors.add(
+          'صف ${row.excelRowNumber}: فشل إضافة الموظف $staffId — $e',
+        );
       }
     }
 
     return StaffExcelImportResult(
       addedStaff: addedStaff,
       addedMappings: addedMappings,
+      updatedStaff: updatedStaff,
       errors: errors,
       addedStaffIds: addedIds,
+      updatedStaffIds: updatedIds,
     );
   }
 }

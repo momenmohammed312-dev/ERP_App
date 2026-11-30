@@ -8,6 +8,7 @@ import 'package:drift/drift.dart' show Value;
 import 'package:pos_offline_desktop/core/database/app_database.dart';
 import 'package:pos_offline_desktop/services/attendance/zkteco_tcp_attendance_source.dart';
 import 'device_user_import_page.dart';
+import 'excel_staff_import_page.dart';
 import '../../core/theme/madar_colors.dart';
 
 class DeviceManagementPage extends ConsumerStatefulWidget {
@@ -461,6 +462,19 @@ class _DeviceManagementPageState extends ConsumerState<DeviceManagementPage> {
                   : Icon(Icons.sync, color: primary),
               onPressed: _syncingAll ? null : _syncAllDevices,
               tooltip: 'مزامنة كل الأجهزة الآن',
+            ),
+            TextButton.icon(
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const ExcelStaffImportPage(),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.upload_file),
+              label: const Text('استيراد Excel'),
+              style: TextButton.styleFrom(foregroundColor: primary),
             ),
             IconButton(
               icon: const Icon(Icons.add_circle_outline, color: MadarColors.success),
