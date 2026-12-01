@@ -325,7 +325,7 @@ class _StaffFormPageState extends ConsumerState<StaffFormPage> {
         DropdownButtonFormField<String>(
           value: _selectedEmploymentType,
           dropdownColor: context.bgCard,
-          style: const TextStyle(color: MadarColors.textLight, fontSize: 14),
+          style: TextStyle(color: context.textPrimary, fontSize: 14),
           decoration: _buildInputDecoration(
             'نوع التوظيف والراتب',
             Icons.badge_outlined,
@@ -435,15 +435,16 @@ class _StaffFormPageState extends ConsumerState<StaffFormPage> {
           decoration: _buildInputDecoration('القسم', Icons.business_outlined),
         ),
         const SizedBox(height: 12),
-        Container(
-          decoration: BoxDecoration(
-            color: MadarColors.bgDark.withValues(alpha: 0.5),
+        Material(
+          color: (Theme.of(context).brightness == Brightness.dark) ? MadarColors.bgDark.withValues(alpha: 0.5) : Colors.grey.shade50,
+          shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: MadarColors.border),
+            side: BorderSide(color: (Theme.of(context).brightness == Brightness.dark) ? MadarColors.border : MadarColors.lightBorder),
           ),
+          clipBehavior: Clip.antiAlias,
           child: ListTile(
             leading: const Icon(Icons.calendar_today, color: MadarColors.gold, size: 20),
-            title: const Text('تاريخ التعيين', style: TextStyle(color: MadarColors.textLight, fontSize: 13)),
+            title: Text('تاريخ التعيين', style: TextStyle(color: context.textPrimary, fontSize: 13)),
             subtitle: Text(
               _hireDate != null
                   ? '${_hireDate!.day}/${_hireDate!.month}/${_hireDate!.year}'
@@ -459,15 +460,16 @@ class _StaffFormPageState extends ConsumerState<StaffFormPage> {
         ),
         if (_selectedEmploymentType == 'contract') ...[
           const SizedBox(height: 12),
-          Container(
-            decoration: BoxDecoration(
-              color: MadarColors.bgDark.withValues(alpha: 0.5),
+          Material(
+            color: (Theme.of(context).brightness == Brightness.dark) ? MadarColors.bgDark.withValues(alpha: 0.5) : Colors.grey.shade50,
+            shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: MadarColors.border),
+              side: BorderSide(color: (Theme.of(context).brightness == Brightness.dark) ? MadarColors.border : MadarColors.lightBorder),
             ),
+            clipBehavior: Clip.antiAlias,
             child: ListTile(
               leading: const Icon(Icons.event_outlined, color: MadarColors.gold, size: 20),
-              title: const Text('تاريخ نهاية العقد', style: TextStyle(color: MadarColors.textLight, fontSize: 13)),
+              title: Text('تاريخ نهاية العقد', style: TextStyle(color: context.textPrimary, fontSize: 13)),
               subtitle: Text(
                 _contractEndDate != null
                     ? '${_contractEndDate!.day}/${_contractEndDate!.month}/${_contractEndDate!.year}'
@@ -597,16 +599,17 @@ class _StaffFormPageState extends ConsumerState<StaffFormPage> {
       title: 'جدول مواعيد العمل',
       icon: Icons.schedule_outlined,
       children: [
-        Container(
-          decoration: BoxDecoration(
-            color: MadarColors.bgDark.withValues(alpha: 0.5),
+        Material(
+          color: (Theme.of(context).brightness == Brightness.dark) ? MadarColors.bgDark.withValues(alpha: 0.5) : Colors.grey.shade50,
+          shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: MadarColors.border),
+            side: BorderSide(color: (Theme.of(context).brightness == Brightness.dark) ? MadarColors.border : MadarColors.lightBorder),
           ),
+          clipBehavior: Clip.antiAlias,
           child: SwitchListTile(
-            title: const Text(
+            title: Text(
               'استخدام جدول العمل الافتراضي',
-              style: TextStyle(color: MadarColors.textLight, fontWeight: FontWeight.bold, fontSize: 14),
+              style: TextStyle(color: context.textPrimary, fontWeight: FontWeight.bold, fontSize: 14),
             ),
             subtitle: Text(
               _useDefaultSchedule ? 'مطبق من إعدادات الحضور العامة' : 'جدول مخصص لهذا الموظف',
@@ -619,17 +622,18 @@ class _StaffFormPageState extends ConsumerState<StaffFormPage> {
         ),
         if (!_useDefaultSchedule) ...[
           const SizedBox(height: 12),
-          Container(
-            decoration: BoxDecoration(
-              color: MadarColors.bgDark.withValues(alpha: 0.5),
+          Material(
+            color: (Theme.of(context).brightness == Brightness.dark) ? MadarColors.bgDark.withValues(alpha: 0.5) : Colors.grey.shade50,
+            shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: MadarColors.border),
+              side: BorderSide(color: (Theme.of(context).brightness == Brightness.dark) ? MadarColors.border : MadarColors.lightBorder),
             ),
+            clipBehavior: Clip.antiAlias,
             child: Column(
               children: [
                 ListTile(
                   leading: const Icon(Icons.login, color: MadarColors.success, size: 20),
-                  title: const Text('وقت بدء العمل', style: TextStyle(color: MadarColors.textLight, fontSize: 13)),
+                  title: Text('وقت بدء العمل', style: TextStyle(color: context.textPrimary, fontSize: 13)),
                   subtitle: Text(_formatTime(_workScheduleStart), style: const TextStyle(color: MadarColors.gold, fontWeight: FontWeight.bold)),
                   trailing: const Icon(Icons.access_time, color: MadarColors.textMuted),
                   onTap: () async {
@@ -643,7 +647,7 @@ class _StaffFormPageState extends ConsumerState<StaffFormPage> {
                 const Divider(height: 1, color: MadarColors.border),
                 ListTile(
                   leading: const Icon(Icons.logout, color: MadarColors.error, size: 20),
-                  title: const Text('وقت نهاية العمل', style: TextStyle(color: MadarColors.textLight, fontSize: 13)),
+                  title: Text('وقت نهاية العمل', style: TextStyle(color: context.textPrimary, fontSize: 13)),
                   subtitle: Text(_formatTime(_workScheduleEnd), style: const TextStyle(color: MadarColors.gold, fontWeight: FontWeight.bold)),
                   trailing: const Icon(Icons.access_time, color: MadarColors.textMuted),
                   onTap: () async {
@@ -658,12 +662,12 @@ class _StaffFormPageState extends ConsumerState<StaffFormPage> {
             ),
           ),
           const SizedBox(height: 14),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 4),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Text(
               'أيام العمل الأسبوعية',
               style: TextStyle(
-                color: MadarColors.textLight,
+                color: context.textPrimary,
                 fontWeight: FontWeight.bold,
                 fontSize: 13,
               ),
