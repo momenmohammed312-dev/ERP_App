@@ -137,10 +137,15 @@ Future<void> bootstrapApp({Flavor? flavor}) async {
       final port = await SettingsService.getLocalHrApiPort();
       final apiKey = await SettingsService.getOrCreateLocalHrApiKey();
       final allowLanAccess = await SettingsService.isLocalHrApiAllowLan();
+      final allowSalaryApiExport =
+          await SettingsService.isLocalHrApiAllowSalaryExport(
+            defaultValue: AppFeatures.isHrOnly,
+          );
       final server = LocalHrApiServer(
         AttendanceReportService(db.staffManagementDao),
         apiKeyProvider: SettingsService.getOrCreateLocalHrApiKey,
         staffReportsService: StaffReportsCenterService(db),
+        allowSalaryApiExport: allowSalaryApiExport,
         allowLanAccess: allowLanAccess,
       );
       await server.start(port: port, apiKey: apiKey);

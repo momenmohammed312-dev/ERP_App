@@ -11,14 +11,97 @@ import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import 'package:pos_offline_desktop/core/config/app_features.dart';
 import 'package:pos_offline_desktop/core/provider/app_database_provider.dart';
 import 'package:pos_offline_desktop/core/services/settings_service.dart';
 import 'package:pos_offline_desktop/core/theme/madar_colors.dart';
 import 'package:pos_offline_desktop/services/attendance/attendance_report_service.dart';
 import 'package:pos_offline_desktop/services/attendance/local_hr_api_server.dart';
+import 'package:pos_offline_desktop/services/staff/staff_reports_center_service.dart';
 import 'package:pos_offline_desktop/ui/staff/widgets/staff_pdf_preview_dialog.dart';
 
 const _presets = <String>['اليوم', 'هذا الأسبوع', 'هذا الشهر', 'فترة مخصصة'];
+
+/// Selectable columns for General Attendance PDF & Excel exports.
+enum GeneralExportColumn {
+  staffId('الكود', 1.4),
+  staffName('الاسم', 2.2),
+  department('القسم', 1.4),
+  presentDays('الحضور', 1.0),
+  absentDays('الغياب', 1.0),
+  lateDays('التأخير', 1.0),
+  lateMinutes('دقائق التأخير', 1.0),
+  leaveDays('الإجازة', 1.0),
+  excusedDays('الإذن', 1.0),
+  workingHours('ساعات العمل', 1.0),
+  overtimeHours('الإضافي', 1.0),
+  attendanceRate('الالتزام %', 1.0);
+
+  const GeneralExportColumn(this.label, this.pdfFlex);
+  final String label;
+  final double pdfFlex;
+
+  static List<GeneralExportColumn> get defaultPdfColumns =>
+      values.where((c) => c != GeneralExportColumn.lateMinutes).toList();
+
+  String pdfCell(EmployeeAttendanceSummary e) {
+    switch (this) {
+      case GeneralExportColumn.staffId:
+        return e.staffId;
+      case GeneralExportColumn.staffName:
+        return e.staffName;
+      case GeneralExportColumn.department:
+        return e.department ?? '-';
+      case GeneralExportColumn.presentDays:
+        return '${e.presentDays}';
+      case GeneralExportColumn.absentDays:
+        return '${e.absentDays}';
+      case GeneralExportColumn.lateDays:
+        return '${e.lateDays}/${e.totalLateMinutes}';
+      case GeneralExportColumn.lateMinutes:
+        return '${e.totalLateMinutes}';
+      case GeneralExportColumn.leaveDays:
+        return '${e.leaveDays}';
+      case GeneralExportColumn.excusedDays:
+        return '${e.excusedDays}';
+      case GeneralExportColumn.workingHours:
+        return e.totalWorkingHours.toStringAsFixed(1);
+      case GeneralExportColumn.overtimeHours:
+        return e.totalOvertimeHours.toStringAsFixed(1);
+      case GeneralExportColumn.attendanceRate:
+        return '${e.attendanceRatePercent.toStringAsFixed(1)}%';
+    }
+  }
+
+  Object excelCell(EmployeeAttendanceSummary e) {
+    switch (this) {
+      case GeneralExportColumn.staffId:
+        return e.staffId;
+      case GeneralExportColumn.staffName:
+        return e.staffName;
+      case GeneralExportColumn.department:
+        return e.department ?? '';
+      case GeneralExportColumn.presentDays:
+        return e.presentDays;
+      case GeneralExportColumn.absentDays:
+        return e.absentDays;
+      case GeneralExportColumn.lateDays:
+        return e.lateDays;
+      case GeneralExportColumn.lateMinutes:
+        return e.totalLateMinutes;
+      case GeneralExportColumn.leaveDays:
+        return e.leaveDays;
+      case GeneralExportColumn.excusedDays:
+        return e.excusedDays;
+      case GeneralExportColumn.workingHours:
+        return e.totalWorkingHours;
+      case GeneralExportColumn.overtimeHours:
+        return e.totalOvertimeHours;
+      case GeneralExportColumn.attendanceRate:
+        return e.attendanceRatePercent;
+    }
+  }
+}
 const _statusFilters = <String>[
   'الكل',
   'present',
@@ -69,49 +152,23 @@ class AttendanceReportsPage extends ConsumerStatefulWidget {
     GeneralAttendanceReport report, {
     pw.Font? fontOverride,
     PdfPageFormat? pageFormat,
+    List<GeneralExportColumn>? selectedColumns,
   }) async {
     final fonts = await _loadPdfFonts(fontOverride: fontOverride);
     final document = pw.Document();
-    const logicalHeaders = <String>[
-      'الكود',
-      'الاسم',
-      'القسم',
-      'الحضور',
-      'الغياب',
-      'التأخير',
-      'الإجازة',
-      'الإذن',
-      'ساعات العمل',
-      'الإضافي',
-      'الالتزام %',
-    ];
-    final reversedHeaders = logicalHeaders.reversed.toList();
+    final columns = (selectedColumns == null || selectedColumns.isEmpty)
+        ? GeneralExportColumn.defaultPdfColumns
+        : selectedColumns;
+    final reversedCols = columns.reversed.toList();
+    final reversedHeaders = reversedCols.map((c) => c.label).toList();
     final rows = report.employees
         .map(
-          (employee) => <String>[
-            employee.staffId,
-            employee.staffName,
-            employee.department ?? '-',
-            '${employee.presentDays}',
-            '${employee.absentDays}',
-            '${employee.lateDays}/${employee.totalLateMinutes}',
-            '${employee.leaveDays}',
-            '${employee.excusedDays}',
-            employee.totalWorkingHours.toStringAsFixed(1),
-            employee.totalOvertimeHours.toStringAsFixed(1),
-            '${employee.attendanceRatePercent.toStringAsFixed(1)}%',
-          ].reversed.toList(),
+          (employee) => reversedCols.map((c) => c.pdfCell(employee)).toList(),
         )
         .toList();
     final columnWidths = <int, pw.TableColumnWidth>{
-      for (var i = 0; i < reversedHeaders.length; i++)
-        i: pw.FlexColumnWidth(
-          reversedHeaders[i] == 'الاسم'
-              ? 2.2
-              : (reversedHeaders[i] == 'الكود' || reversedHeaders[i] == 'القسم'
-                  ? 1.4
-                  : 1.0),
-        ),
+      for (var i = 0; i < reversedCols.length; i++)
+        i: pw.FlexColumnWidth(reversedCols[i].pdfFlex),
     };
 
     document.addPage(
@@ -276,6 +333,8 @@ class _AttendanceReportsPageState extends ConsumerState<AttendanceReportsPage>
   String? _selectedStaffId;
   GeneralAttendanceReport? _general;
   EmployeeAttendanceReport? _individual;
+  final Set<GeneralExportColumn> _selectedExportColumns =
+      GeneralExportColumn.values.toSet();
 
   @override
   void initState() {
@@ -491,6 +550,7 @@ class _AttendanceReportsPageState extends ConsumerState<AttendanceReportsPage>
           _buildExportButtons(
             onPdf: _exportGeneralPdf,
             onExcel: _exportGeneralExcel,
+            onCustomizeColumns: _openExportColumnsDialog,
           ),
           const SizedBox(height: 12),
           _buildSectionTitle('تحليلات الحضور والالتزام'),
@@ -679,6 +739,7 @@ class _AttendanceReportsPageState extends ConsumerState<AttendanceReportsPage>
   Widget _buildExportButtons({
     required Future<void> Function() onPdf,
     required Future<void> Function() onExcel,
+    VoidCallback? onCustomizeColumns,
   }) {
     final style = ElevatedButton.styleFrom(
       backgroundColor: context.primaryContainer,
@@ -702,6 +763,15 @@ class _AttendanceReportsPageState extends ConsumerState<AttendanceReportsPage>
           label: const Text('تصدير Excel'),
           style: style,
         ),
+        if (onCustomizeColumns != null)
+          ElevatedButton.icon(
+            onPressed: onCustomizeColumns,
+            icon: const Icon(Icons.view_column_outlined),
+            label: Text(
+              'تخصيص الأعمدة (${_selectedExportColumns.length}/${GeneralExportColumn.values.length})',
+            ),
+            style: style,
+          ),
       ],
     );
   }
@@ -1015,9 +1085,85 @@ class _AttendanceReportsPageState extends ConsumerState<AttendanceReportsPage>
         '${value.minute.toString().padLeft(2, '0')}';
   }
 
+  List<GeneralExportColumn> get _orderedSelectedExportColumns =>
+      GeneralExportColumn.values
+          .where(_selectedExportColumns.contains)
+          .toList();
+
+  Future<void> _openExportColumnsDialog() async {
+    final draft = Set<GeneralExportColumn>.from(_selectedExportColumns);
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            backgroundColor: context.bgCard,
+            title: Text(
+              'اختيار أعمدة التصدير (PDF / Excel)',
+              style: TextStyle(color: context.textPrimary),
+            ),
+            content: SizedBox(
+              width: 360,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final col in GeneralExportColumn.values)
+                      CheckboxListTile(
+                        dense: true,
+                        value: draft.contains(col),
+                        title: Text(
+                          col.label,
+                          style: TextStyle(color: context.textPrimary),
+                        ),
+                        onChanged: (checked) {
+                          setDialogState(() {
+                            if (checked == true) {
+                              draft.add(col);
+                            } else if (draft.length > 1) {
+                              draft.remove(col);
+                            }
+                          });
+                        },
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => setDialogState(
+                  () => draft.addAll(GeneralExportColumn.values),
+                ),
+                child: const Text('تحديد الكل'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                child: const Text('إلغاء'),
+              ),
+              ElevatedButton(
+                onPressed: () {
+                  setState(() {
+                    _selectedExportColumns
+                      ..clear()
+                      ..addAll(draft);
+                  });
+                  Navigator.of(dialogContext).pop();
+                },
+                child: const Text('حفظ'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _exportGeneralPdf() async {
     final report = _general;
     if (report == null) return;
+    final selected = _orderedSelectedExportColumns;
     try {
       await StaffPdfPreviewDialog.show(
         context,
@@ -1028,6 +1174,7 @@ class _AttendanceReportsPageState extends ConsumerState<AttendanceReportsPage>
             AttendanceReportsPage.buildGeneralAttendancePdfBytes(
               report,
               pageFormat: format,
+              selectedColumns: selected,
             ),
       );
     } catch (error) {
@@ -1059,45 +1206,18 @@ class _AttendanceReportsPageState extends ConsumerState<AttendanceReportsPage>
   Future<void> _exportGeneralExcel() async {
     final report = _general;
     if (report == null) return;
+    final columns = _orderedSelectedExportColumns;
     final excel = xl.Excel.createExcel();
     final sheet = excel['Sheet1'];
-    final headers = [
-      'الكود',
-      'الاسم',
-      'القسم',
-      'الحضور',
-      'الغياب',
-      'التأخير (يوم)',
-      'دقائق التأخير',
-      'الإجازة',
-      'الإذن',
-      'ساعات العمل',
-      'الإضافي',
-      'نسبة الالتزام %',
-    ];
-    for (var index = 0; index < headers.length; index++) {
+    for (var index = 0; index < columns.length; index++) {
       sheet
           .cell(xl.CellIndex.indexByColumnRow(columnIndex: index, rowIndex: 0))
-          .value = xl.TextCellValue(headers[index]);
+          .value = xl.TextCellValue(columns[index].label);
     }
     for (var row = 0; row < report.employees.length; row++) {
       final employee = report.employees[row];
-      final values = <Object>[
-        employee.staffId,
-        employee.staffName,
-        employee.department ?? '',
-        employee.presentDays,
-        employee.absentDays,
-        employee.lateDays,
-        employee.totalLateMinutes,
-        employee.leaveDays,
-        employee.excusedDays,
-        employee.totalWorkingHours,
-        employee.totalOvertimeHours,
-        employee.attendanceRatePercent,
-      ];
-      for (var column = 0; column < values.length; column++) {
-        final value = values[column];
+      for (var column = 0; column < columns.length; column++) {
+        final value = columns[column].excelCell(employee);
         sheet
             .cell(
               xl.CellIndex.indexByColumnRow(
@@ -1219,6 +1339,7 @@ class _LocalHrApiSettingsDialogState
   );
   bool _enabled = false;
   bool _allowLan = false;
+  bool _allowSalaryExport = false;
   bool _showKey = false;
   bool _busy = false;
   String _apiKey = '';
@@ -1244,6 +1365,9 @@ class _LocalHrApiSettingsDialogState
       SettingsService.getOrCreateLocalHrApiKey(),
       SettingsService.getLocalHrSnapshotDir(),
       SettingsService.isLocalHrApiAllowLan(),
+      SettingsService.isLocalHrApiAllowSalaryExport(
+        defaultValue: AppFeatures.isHrOnly,
+      ),
     ]);
     if (!mounted) return;
     setState(() {
@@ -1252,15 +1376,19 @@ class _LocalHrApiSettingsDialogState
       _apiKey = results[2] as String;
       _snapshotDir = results[3] as String?;
       _allowLan = results[4] as bool;
+      _allowSalaryExport = results[5] as bool;
     });
   }
 
   LocalHrApiServer _serverInstance() {
     final active = LocalHrApiServer.activeInstance;
     if (active != null) return active;
+    final db = ref.read(appDatabaseProvider);
     return _server ??= LocalHrApiServer(
-      AttendanceReportService(ref.read(appDatabaseProvider).staffManagementDao),
+      AttendanceReportService(db.staffManagementDao),
       apiKeyProvider: SettingsService.getOrCreateLocalHrApiKey,
+      staffReportsService: StaffReportsCenterService(db),
+      allowSalaryApiExport: _allowSalaryExport,
       allowLanAccess: _allowLan,
     );
   }
@@ -1278,7 +1406,9 @@ class _LocalHrApiSettingsDialogState
       await SettingsService.setLocalHrApiEnabled(value);
       if (value) {
         final key = await SettingsService.getOrCreateLocalHrApiKey();
-        final server = _serverInstance()..updateAllowLanAccess(_allowLan);
+        final server = _serverInstance()
+          ..updateAllowLanAccess(_allowLan)
+          ..updateAllowSalaryApiExport(_allowSalaryExport);
         await server.start(port: port, apiKey: key);
         if (!mounted) return;
         setState(() => _apiKey = key);
@@ -1310,6 +1440,20 @@ class _LocalHrApiSettingsDialogState
       if (mounted) setState(() => _allowLan = value);
     } catch (error) {
       _showMessage('تعذر تغيير إعداد الشبكة المحلية: $error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _toggleSalaryExport(bool value) async {
+    setState(() => _busy = true);
+    try {
+      await SettingsService.setLocalHrApiAllowSalaryExport(value);
+      final server = LocalHrApiServer.activeInstance ?? _server;
+      server?.updateAllowSalaryApiExport(value);
+      if (mounted) setState(() => _allowSalaryExport = value);
+    } catch (error) {
+      _showMessage('تعذر تغيير إعداد تصدير الرواتب: $error');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -1432,6 +1576,18 @@ class _LocalHrApiSettingsDialogState
                   ),
                   subtitle: Text(
                     'عند التفعيل يستمع على 0.0.0.0 مع إلزام مفتاح API',
+                    style: TextStyle(color: context.textSecondary, fontSize: 12),
+                  ),
+                ),
+                SwitchListTile(
+                  value: _allowSalaryExport,
+                  onChanged: _busy ? null : _toggleSalaryExport,
+                  title: Text(
+                    'السماح بتصدير الرواتب والسلف عبر الـ API',
+                    style: TextStyle(color: context.textPrimary),
+                  ),
+                  subtitle: Text(
+                    'يفعّل تقارير التسوية الأسبوعية والمرتبات والسلف (403 عند الإيقاف)',
                     style: TextStyle(color: context.textSecondary, fontSize: 12),
                   ),
                 ),

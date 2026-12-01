@@ -392,6 +392,8 @@ class SettingsService {
   static const _localHrApiPortKey = 'local_hr_api_port';
   static const _localHrApiKeyKey = 'local_hr_api_key';
   static const _localHrApiAllowLanKey = 'local_hr_api_allow_lan';
+  static const _localHrApiAllowSalaryExportKey =
+      'local_hr_api_allow_salary_export';
   static const _localHrSnapshotDirKey = 'local_hr_snapshot_dir';
 
   static Future<bool> isLocalHrApiEnabled({bool defaultValue = false}) async {
@@ -425,6 +427,20 @@ class SettingsService {
   static Future<void> setLocalHrApiAllowLan(bool allow) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_localHrApiAllowLanKey, allow);
+  }
+
+  /// Whether salary, advances, and weekly-settlement endpoints are exported
+  /// over the Local HR API.
+  static Future<bool> isLocalHrApiAllowSalaryExport({
+    bool defaultValue = false,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_localHrApiAllowSalaryExportKey) ?? defaultValue;
+  }
+
+  static Future<void> setLocalHrApiAllowSalaryExport(bool allow) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_localHrApiAllowSalaryExportKey, allow);
   }
 
   static Future<String> getOrCreateLocalHrApiKey() async {

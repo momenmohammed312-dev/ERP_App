@@ -34,7 +34,13 @@ void main() {
       '${date.month.toString().padLeft(2, '0')}-'
       '${date.day.toString().padLeft(2, '0')}';
 
-  Future<void> addStaff(String staffId, String name, String department) {
+  Future<void> addStaff(
+    String staffId,
+    String name,
+    String department, {
+    String employmentType = 'full_time',
+    double basicSalary = 3000.0,
+  }) {
     final createdAt = DateTime(2026, 1, 1);
     return database.staffManagementDao.addStaff(
       StaffTableCompanion.insert(
@@ -42,8 +48,8 @@ void main() {
         name: name,
         department: Value(department),
         position: 'Operator',
-        employmentType: 'full_time',
-        basicSalary: 3000.0,
+        employmentType: employmentType,
+        basicSalary: basicSalary,
         hireDate: createdAt,
         status: 'active',
         createdAt: createdAt,
@@ -133,6 +139,27 @@ void main() {
     return _ApiResult(
       incoming.statusCode,
       body.isEmpty ? <String, dynamic>{} : jsonDecode(body) as Map<String, dynamic>,
+    );
+  }
+
+  Future<_ApiResult> postRequest(
+    String path,
+    Object body, {
+    required int port,
+    String? apiKeyHeader,
+  }) async {
+    final uri = Uri.parse('http://127.0.0.1:$port$path');
+    final outgoing = await client.postUrl(uri);
+    outgoing.headers.contentType = ContentType.json;
+    if (apiKeyHeader != null) {
+      outgoing.headers.set('X-API-Key', apiKeyHeader);
+    }
+    outgoing.write(jsonEncode(body));
+    final incoming = await outgoing.close();
+    final raw = await utf8.decoder.bind(incoming).join();
+    return _ApiResult(
+      incoming.statusCode,
+      raw.isEmpty ? <String, dynamic>{} : jsonDecode(raw) as Map<String, dynamic>,
     );
   }
 
@@ -295,5 +322,125 @@ void main() {
 
     await lanServer.stop();
     expect(lanServer.isRunning, isFalse);
+  });
+
+  test('updateAllowSalaryApiExport toggles weekly settlement access dynamically', () async {
+    final server = LocalHrApiServer(service, allowSalaryApiExport: false);
+    final port = await server.start(port: 0, apiKey: apiKey);
+    try {
+      final denied = await request(
+        '/api/v1/attendance/reports/weekly-settlement'
+        '?from=${dateText(from)}&to=${dateText(today)}',
+        port: port,
+        apiKeyHeader: apiKey,
+      );
+      expect(denied.statusCode, 403);
+
+      server.updateAllowSalaryApiExport(true);
+      final allowed = await request(
+        '/api/v1/attendance/reports/weekly-settlement'
+        '?from=${dateText(from)}&to=${dateText(today)}',
+        port: port,
+        apiKeyHeader: apiKey,
+      );
+      expect(allowed.statusCode, 200);
+    } finally {
+      await server.stop();
+    }
+  });
+
+  test('weekly employees receive 0 when workDays is 0 and prorated 6-day wage otherwise', () async {
+    await addStaff(
+      'SYN-W0',
+      'Weekly Zero',
+      'WeeklyDept',
+      employmentType: 'weekly',
+      basicSalary: 1000.0,
+    );
+    await addStaff(
+      'SYN-W1',
+      'Weekly One Day',
+      'WeeklyDept',
+      employmentType: 'weekly',
+      basicSalary: 1000.0,
+    );
+    await addAttendance(staffId: 'SYN-W0', date: yesterday, status: 'absent');
+    await addAttendance(staffId: 'SYN-W1', date: today, status: 'present');
+    await addAttendance(staffId: 'SYN-W1', date: yesterday, status: 'absent');
+
+    final server = LocalHrApiServer(service, allowSalaryApiExport: true);
+    final port = await server.start(port: 0, apiKey: apiKey);
+    try {
+      final result = await request(
+        '/api/v1/attendance/reports/weekly-settlement'
+        '?from=${dateText(from)}&to=${dateText(today)}'
+        '&department=WeeklyDept&roundTo5=false',
+        port: port,
+        apiKeyHeader: apiKey,
+      );
+      expect(result.statusCode, 200);
+      final items = (result.json['data'] as Map<String, dynamic>)['items'] as List<dynamic>;
+      final w0 = items.cast<Map<String, dynamic>>().firstWhere((e) => e['staffId'] == 'SYN-W0');
+      final w1 = items.cast<Map<String, dynamic>>().firstWhere((e) => e['staffId'] == 'SYN-W1');
+
+      expect(w0['workDays'], 0);
+      expect((w0['netPayable'] as num).toDouble(), 0.0);
+
+      expect(w1['workDays'], 1);
+      expect((w1['deductions'] as num).toDouble(), 0.0);
+      expect((w1['netPayable'] as num).toDouble(), closeTo(1000.0 / 6.0, 0.01));
+    } finally {
+      await server.stop();
+    }
+  });
+
+  test('POST /api/v1/staff/advances creates an advance and enforces guards', () async {
+    final disabledServer = LocalHrApiServer(service, allowSalaryApiExport: false);
+    final disabledPort = await disabledServer.start(port: 0, apiKey: apiKey);
+    try {
+      final denied = await postRequest(
+        '/api/v1/staff/advances',
+        {'staffId': 'SYN-WS1', 'amount': 150.0},
+        port: disabledPort,
+        apiKeyHeader: apiKey,
+      );
+      expect(denied.statusCode, 403);
+    } finally {
+      await disabledServer.stop();
+    }
+
+    final server = LocalHrApiServer(service, allowSalaryApiExport: true);
+    final port = await server.start(port: 0, apiKey: apiKey);
+    try {
+      final missing = await postRequest(
+        '/api/v1/staff/advances',
+        {'staffId': 'UNKNOWN', 'amount': 150.0},
+        port: port,
+        apiKeyHeader: apiKey,
+      );
+      expect(missing.statusCode, 404);
+
+      final created = await postRequest(
+        '/api/v1/staff/advances',
+        {
+          'staffId': 'SYN-WS1',
+          'amount': 250.0,
+          'requestDate': dateText(today),
+          'notes': 'Advance from mohasseb',
+        },
+        port: port,
+        apiKeyHeader: apiKey,
+      );
+      expect(created.statusCode, 201);
+      final data = created.json['data'] as Map<String, dynamic>;
+      expect(data['staffId'], 'SYN-WS1');
+      expect((data['amount'] as num).toDouble(), 250.0);
+      expect(data['status'], 'approved');
+
+      final advances = await database.staffManagementDao.getAdvancesByStaff('SYN-WS1');
+      expect(advances.any((a) => a.amount == 250.0 && a.reason == 'Advance from mohasseb'), isTrue);
+    } finally {
+      await server.stop();
+    }
   });
 }

@@ -20,7 +20,7 @@ class LocalHrApiServer {
   final AttendanceReportService _reportService;
   final Future<String> Function()? _apiKeyProvider;
   final StaffReportsCenterService? _staffReportsService;
-  final bool allowSalaryApiExport;
+  bool allowSalaryApiExport;
 
   /// When true the server binds to `0.0.0.0` (reachable from the LAN) instead
   /// of `127.0.0.1`. `X-API-Key` enforcement stays mandatory either way.
@@ -91,6 +91,10 @@ class LocalHrApiServer {
   /// stopped and restarted to actually change the interface it listens on.
   void updateAllowLanAccess(bool value) {
     allowLanAccess = value;
+  }
+
+  void updateAllowSalaryApiExport(bool value) {
+    allowSalaryApiExport = value;
   }
 
   Future<void> writeSnapshots(Directory outputDir) {
@@ -190,20 +194,20 @@ class LocalHrApiServer {
     final path = request.uri.path;
     final query = request.uri.queryParameters;
 
-    if (request.method != 'GET') {
+    if (request.method != 'GET' && request.method != 'POST') {
       return _ApiResponse(
         405,
         {
           'error': {
             'code': 'METHOD_NOT_ALLOWED',
-            'message': 'Only GET requests are supported.',
+            'message': 'Only GET and POST requests are supported.',
           },
         },
-        const {'Allow': 'GET'},
+        const {'Allow': 'GET, POST'},
       );
     }
 
-    if (path == '/api/v1/health') {
+    if (request.method == 'GET' && path == '/api/v1/health') {
       var dbHealthy = true;
       try {
         // Lightweight DB probe so monitoring detects locked/closed SQLite files.
@@ -237,6 +241,25 @@ class LocalHrApiServer {
           },
         );
       }
+    }
+
+    if (request.method == 'POST') {
+      if (path == '/api/v1/staff/advances') {
+        if (!allowSalaryApiExport) {
+          return _salaryAccessDenied();
+        }
+        return _handleCreateAdvance(request);
+      }
+      return _ApiResponse(
+        405,
+        {
+          'error': {
+            'code': 'METHOD_NOT_ALLOWED',
+            'message': 'Only GET requests are supported for this endpoint.',
+          },
+        },
+        const {'Allow': 'GET'},
+      );
     }
 
     if (path == '/api/v1/employees') {
@@ -582,6 +605,77 @@ class LocalHrApiServer {
           },
         },
       );
+
+  Future<_ApiResponse> _handleCreateAdvance(HttpRequest request) async {
+    final chunks = <int>[];
+    var totalBytes = 0;
+    await for (final chunk in request) {
+      totalBytes += chunk.length;
+      if (totalBytes > 65536) {
+        return _badRequest('Request body is too large.');
+      }
+      chunks.addAll(chunk);
+    }
+    String rawBody;
+    try {
+      rawBody = utf8.decode(chunks, allowMalformed: false).trim();
+    } catch (_) {
+      return _badRequest('Request body must be valid UTF-8 JSON.');
+    }
+    if (rawBody.isEmpty) {
+      return _badRequest('JSON request body is required.');
+    }
+    Object? decoded;
+    try {
+      decoded = jsonDecode(rawBody);
+    } catch (_) {
+      return _badRequest('Invalid JSON body.');
+    }
+    if (decoded is! Map<String, dynamic>) {
+      return _badRequest('JSON object body is required.');
+    }
+
+    final staffId = (decoded['staffId'] as String?)?.trim() ?? '';
+    if (staffId.isEmpty) {
+      return _badRequest('staffId is required.');
+    }
+    final rawAmount = decoded['amount'];
+    final amount = rawAmount is num ? rawAmount.toDouble() : null;
+    if (amount == null || !amount.isFinite || amount <= 0) {
+      return _badRequest('amount must be a positive number.');
+    }
+
+    DateTime? requestDate;
+    final rawDate = decoded['requestDate'] as String?;
+    if (rawDate != null && rawDate.trim().isNotEmpty) {
+      requestDate = _parseIsoDate(rawDate.trim());
+      if (requestDate == null) {
+        return _badRequest('requestDate must be in YYYY-MM-DD format.');
+      }
+    }
+
+    final rawStatus =
+        ((decoded['status'] as String?)?.trim() ?? 'approved').toLowerCase();
+    const allowedStatuses = <String>{'pending', 'approved', 'paid'};
+    if (!allowedStatuses.contains(rawStatus)) {
+      return _badRequest(
+        'status must be one of: pending, approved, paid.',
+      );
+    }
+
+    final notes = (decoded['reason'] ?? decoded['notes']) as String?;
+    final created = await _reportService.createAdvanceFromApi(
+      staffId: staffId,
+      amount: amount,
+      requestDate: requestDate,
+      status: rawStatus,
+      notes: notes,
+    );
+    if (created == null) {
+      return _notFound('Staff member "$staffId" was not found.');
+    }
+    return _ApiResponse(201, {'data': created});
+  }
 
   Future<void> _send(HttpRequest request, _ApiResponse response) async {
     final outgoing = request.response..statusCode = response.statusCode;

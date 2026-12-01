@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:pos_offline_desktop/core/database/app_database.dart';
 import 'package:pos_offline_desktop/core/database/dao/staff_management_dao.dart';
 import 'package:pos_offline_desktop/services/attendance/attendance_calculation_engine.dart';
@@ -579,13 +580,24 @@ class AttendanceReportService {
         loansTotal += advance.amount;
       }
 
-      final basePay = member.employmentType == 'daily'
+      final isWeekly = member.employmentType == 'weekly';
+      final isDaily = member.employmentType == 'daily';
+      final basePay = isDaily
           ? member.basicSalary * summary.presentDays
+          : isWeekly
+          ? (member.basicSalary / 6.0) * summary.presentDays
           : member.basicSalary;
       final additions = overtimePay + rewardsTotal + allowancesTotal;
-      final deductions = deduction.total + penaltiesTotal;
+      // For daily/weekly employees paid per worked day, absenceDeduction is
+      // already reflected by unpaid days; only late/permission/penalties apply.
+      final attendanceDeduction = (isDaily || isWeekly)
+          ? (deduction.lateDeduction + deduction.permissionDeduction)
+          : deduction.total;
+      final deductions = attendanceDeduction + penaltiesTotal;
       final netBeforeRounding = basePay + additions - deductions - loansTotal;
-      var netPayable = netBeforeRounding < 0 ? 0.0 : netBeforeRounding;
+      var netPayable = (isWeekly || isDaily) && summary.presentDays == 0
+          ? 0.0
+          : (netBeforeRounding < 0 ? 0.0 : netBeforeRounding);
       if (roundTo5 && netPayable > 0) {
         netPayable = (netPayable / 5).ceil() * 5.0;
       }
@@ -620,6 +632,50 @@ class AttendanceReportService {
       totalNetPayable: _round2(totalNet),
       items: items,
     );
+  }
+
+  /// Creates an advance record atomically for an existing staff member.
+  /// Returns `null` if [staffId] does not exist.
+  Future<Map<String, dynamic>?> createAdvanceFromApi({
+    required String staffId,
+    required double amount,
+    DateTime? requestDate,
+    String status = 'approved',
+    String? notes,
+  }) async {
+    final staff = await _dao.getStaffById(staffId);
+    if (staff == null) return null;
+    final now = DateTime.now();
+    final effectiveDate = requestDate ?? DateTime(now.year, now.month, now.day);
+    final normalizedStatus = status.trim().toLowerCase();
+    final isApprovedOrPaid =
+        normalizedStatus == 'approved' || normalizedStatus == 'paid';
+    final cleanNotes = notes?.trim();
+    await _dao.attachedDatabase.transaction(() async {
+      await _dao.addAdvance(
+        StaffAdvancesCompanion.insert(
+          staffId: staff.staffId,
+          amount: amount,
+          requestDate: effectiveDate,
+          status: normalizedStatus,
+          approvedBy: Value(isApprovedOrPaid ? 'api' : null),
+          approvedAt: Value(isApprovedOrPaid ? now : null),
+          reason: Value(
+            cleanNotes == null || cleanNotes.isEmpty ? null : cleanNotes,
+          ),
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+    });
+    return <String, dynamic>{
+      'staffId': staff.staffId,
+      'staffName': staff.name,
+      'amount': _round2(amount),
+      'requestDate': _formatDay(effectiveDate),
+      'status': normalizedStatus,
+      'notes': cleanNotes == null || cleanNotes.isEmpty ? null : cleanNotes,
+    };
   }
 
   Future<List<String>> listDepartments() async {
