@@ -66,6 +66,7 @@ void main() {
     int lateMinutes = 0,
     double overtimeHours = 0,
     double? workingHours,
+    DateTime? checkInTime,
   }) {
     final createdAt = DateTime(2026, 1, 1);
     return database.staffManagementDao.addAttendance(
@@ -73,6 +74,7 @@ void main() {
         staffId: staffId,
         date: date,
         status: status,
+        checkInTime: Value(checkInTime),
         workingHours: Value(workingHours),
         lateMinutes: Value(lateMinutes),
         overtimeHours: Value(overtimeHours),
@@ -439,6 +441,66 @@ void main() {
 
       final advances = await database.staffManagementDao.getAdvancesByStaff('SYN-WS1');
       expect(advances.any((a) => a.amount == 250.0 && a.reason == 'Advance from mohasseb'), isTrue);
+    } finally {
+      await server.stop();
+    }
+  });
+
+  test('computes lateHours and totalLateMinutes from checkInTime when stored lateMinutes is 0', () async {
+    await addStaff(
+      'SYN-LATE',
+      'Late Employee',
+      'LateDept',
+      employmentType: 'weekly',
+      basicSalary: 1200.0,
+    );
+    await addAttendance(
+      staffId: 'SYN-LATE',
+      date: today,
+      status: 'late',
+      lateMinutes: 0,
+      checkInTime: DateTime(today.year, today.month, today.day, 10, 0),
+    );
+
+    final server = LocalHrApiServer(service, allowSalaryApiExport: true);
+    final port = await server.start(port: 0, apiKey: apiKey);
+    try {
+      final generalRes = await request(
+        '/api/v1/attendance/reports/general'
+        '?from=${dateText(today)}&to=${dateText(today)}&department=LateDept',
+        port: port,
+        apiKeyHeader: apiKey,
+      );
+      expect(generalRes.statusCode, 200);
+      final generalEmp = ((generalRes.json['data'] as Map<String, dynamic>)['employees'] as List<dynamic>)
+          .cast<Map<String, dynamic>>()
+          .single;
+      expect(generalEmp['totalLateMinutes'], 60);
+
+      final empRes = await request(
+        '/api/v1/attendance/reports/employee/SYN-LATE'
+        '?from=${dateText(today)}&to=${dateText(today)}',
+        port: port,
+        apiKeyHeader: apiKey,
+      );
+      expect(empRes.statusCode, 200);
+      final empData = empRes.json['data'] as Map<String, dynamic>;
+      expect((empData['summary'] as Map<String, dynamic>)['totalLateMinutes'], 60);
+      final entry = (empData['entries'] as List<dynamic>).single as Map<String, dynamic>;
+      expect(entry['lateMinutes'], 60);
+
+      final settleRes = await request(
+        '/api/v1/attendance/reports/weekly-settlement'
+        '?from=${dateText(today)}&to=${dateText(today)}&department=LateDept',
+        port: port,
+        apiKeyHeader: apiKey,
+      );
+      expect(settleRes.statusCode, 200);
+      final item = ((settleRes.json['data'] as Map<String, dynamic>)['items'] as List<dynamic>)
+          .cast<Map<String, dynamic>>()
+          .single;
+      expect((item['lateHours'] as num).toDouble(), closeTo(1.0, 0.001));
+      expect((item['deductions'] as num).toDouble(), greaterThan(0.0));
     } finally {
       await server.stop();
     }

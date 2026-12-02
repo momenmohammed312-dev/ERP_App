@@ -339,13 +339,21 @@ class AttendanceReportService {
     final allRecords = await _dao.getAttendanceByDateRange(fromDay, toDay);
     final records =
         allRecords.where((record) => record.staffId == staffId).toList();
+    final engine = _tryEngine();
+    final schedule = await _resolveSchedule(engine, staff.staffId);
 
     return EmployeeAttendanceReport(
       employee: _employeeJson(staff),
       fromDate: _formatDay(fromDay),
       toDate: _formatDay(toDay),
       generatedAt: DateTime.now(),
-      summary: _buildSummary(staff, records, fromDay, toDay),
+      summary: _buildSummary(
+        staff,
+        records,
+        fromDay,
+        toDay,
+        schedule: schedule,
+      ),
       entries: [
         for (final record in records)
           AttendanceDayEntry(
@@ -354,7 +362,7 @@ class AttendanceReportService {
             checkOutTime: record.checkOutTime,
             status: record.status,
             workingHours: _round2(record.workingHours),
-            lateMinutes: record.lateMinutes,
+            lateMinutes: _effectiveLateMinutes(record, schedule),
             overtimeHours: _round2(record.overtimeHours),
             excused: _isExcused(record),
             excusedHours: _round2(record.excusedHours),
@@ -405,6 +413,7 @@ class AttendanceReportService {
       recordsByStaff.putIfAbsent(record.staffId, () => []).add(record);
     }
 
+    final engine = _tryEngine();
     final summaries = <EmployeeAttendanceSummary>[];
     for (final member in staff) {
       var records = recordsByStaff[member.staffId] ?? const <Attendance>[];
@@ -417,7 +426,10 @@ class AttendanceReportService {
                 )
                 .toList();
       }
-      summaries.add(_buildSummary(member, records, fromDay, toDay));
+      final schedule = await _resolveSchedule(engine, member.staffId);
+      summaries.add(
+        _buildSummary(member, records, fromDay, toDay, schedule: schedule),
+      );
     }
     summaries.sort((a, b) => a.staffId.compareTo(b.staffId));
 
@@ -506,30 +518,14 @@ class AttendanceReportService {
       ),
     );
 
-    AttendanceCalculationEngine? engine;
-    try {
-      engine = AttendanceCalculationEngine(
-        db,
-        db.attendanceDeviceDao,
-        _dao,
-      );
-    } catch (_) {
-      engine = null;
-    }
+    final engine = _tryEngine();
 
     final items = <WeeklySettlementItem>[];
     for (final summary in general.employees) {
       final member = staffById[summary.staffId];
       if (member == null) continue;
 
-      ScheduleConfig? schedule;
-      if (engine != null) {
-        try {
-          schedule = await engine.getScheduleForStaff(member.staffId);
-        } catch (_) {
-          schedule = null;
-        }
-      }
+      final schedule = await _resolveSchedule(engine, member.staffId);
 
       final deduction = computeAttendanceDeductions(
         records: recordsByStaff[member.staffId] ?? const <Attendance>[],
@@ -602,6 +598,10 @@ class AttendanceReportService {
         netPayable = (netPayable / 5).ceil() * 5.0;
       }
 
+      final effectiveLateMinutes = deduction.totalLateMinutes > 0
+          ? deduction.totalLateMinutes
+          : summary.totalLateMinutes;
+
       items.add(
         WeeklySettlementItem(
           staffId: member.staffId,
@@ -610,7 +610,7 @@ class AttendanceReportService {
           employmentType: member.employmentType,
           basicSalary: _round2(member.basicSalary),
           workDays: summary.presentDays,
-          lateHours: _round2(summary.totalLateMinutes / 60.0),
+          lateHours: _round2(effectiveLateMinutes / 60.0),
           deductions: _round2(deductions),
           additions: _round2(additions),
           loans: _round2(loansTotal),
@@ -743,12 +743,44 @@ class AttendanceReportService {
     );
   }
 
+  AttendanceCalculationEngine? _tryEngine() {
+    try {
+      final db = _dao.attachedDatabase;
+      return AttendanceCalculationEngine(db, db.attendanceDeviceDao, _dao);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<ScheduleConfig?> _resolveSchedule(
+    AttendanceCalculationEngine? engine,
+    String staffId,
+  ) async {
+    if (engine == null) return null;
+    try {
+      return await engine.getScheduleForStaff(staffId);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  int _effectiveLateMinutes(Attendance record, ScheduleConfig? schedule) {
+    if (record.lateMinutes > 0) return record.lateMinutes;
+    return AttendanceDeductionRules.lateMinutesOf(
+      record,
+      workStartMinutes: schedule?.workStartMinutesSinceMidnight ?? 9 * 60,
+      workEndMinutes: schedule?.workEndMinutesSinceMidnight ?? 17 * 60,
+      graceMinutes: schedule?.gracePeriodMinutes ?? 15,
+    );
+  }
+
   EmployeeAttendanceSummary _buildSummary(
     Staff member,
     List<Attendance> records,
     DateTime fromDay,
-    DateTime toDay,
-  ) {
+    DateTime toDay, {
+    ScheduleConfig? schedule,
+  }) {
     var presentDays = 0;
     var lateDays = 0;
     var absentDays = 0;
@@ -764,10 +796,11 @@ class AttendanceReportService {
       final isAbsent = record.status == 'absent';
       final isLeave = record.status == 'leave';
       final isExcused = _isExcused(record);
+      final effectiveLate = _effectiveLateMinutes(record, schedule);
       final isLate =
           record.status == 'late' ||
           record.status == 'excused_late' ||
-          record.lateMinutes > 0;
+          effectiveLate > 0;
       final isPresent = !isAbsent && !isLeave;
 
       if (isPresent) presentDays++;
@@ -778,7 +811,7 @@ class AttendanceReportService {
 
       workingHours += _safeDouble(record.workingHours);
       overtimeHours += _safeDouble(record.overtimeHours);
-      lateMinutes += record.lateMinutes;
+      lateMinutes += effectiveLate;
       excusedHours += _safeDouble(record.excusedHours);
       permissionHours += _safeDouble(record.permissionHours);
     }
