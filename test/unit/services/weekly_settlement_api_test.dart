@@ -165,6 +165,24 @@ void main() {
     );
   }
 
+  Future<_ApiResult> deleteRequest(
+    String path, {
+    required int port,
+    String? apiKeyHeader,
+  }) async {
+    final uri = Uri.parse('http://127.0.0.1:$port$path');
+    final outgoing = await client.deleteUrl(uri);
+    if (apiKeyHeader != null) {
+      outgoing.headers.set('X-API-Key', apiKeyHeader);
+    }
+    final incoming = await outgoing.close();
+    final raw = await utf8.decoder.bind(incoming).join();
+    return _ApiResult(
+      incoming.statusCode,
+      raw.isEmpty ? <String, dynamic>{} : jsonDecode(raw) as Map<String, dynamic>,
+    );
+  }
+
   setUp(() async {
     HttpOverrides.global = null;
     database = AppDatabase(NativeDatabase.memory());
@@ -501,6 +519,72 @@ void main() {
           .single;
       expect((item['lateHours'] as num).toDouble(), closeTo(1.0, 0.001));
       expect((item['deductions'] as num).toDouble(), greaterThan(0.0));
+    } finally {
+      await server.stop();
+    }
+  });
+
+  test('DELETE /api/v1/staff/advances/:id soft-deletes advance and updates settlement', () async {
+    final disabledServer = LocalHrApiServer(service, allowSalaryApiExport: false);
+    final disabledPort = await disabledServer.start(port: 0, apiKey: apiKey);
+    try {
+      final denied = await deleteRequest(
+        '/api/v1/staff/advances/1',
+        port: disabledPort,
+        apiKeyHeader: apiKey,
+      );
+      expect(denied.statusCode, 403);
+    } finally {
+      await disabledServer.stop();
+    }
+
+    final server = LocalHrApiServer(service, allowSalaryApiExport: true);
+    final port = await server.start(port: 0, apiKey: apiKey);
+    try {
+      final created = await postRequest(
+        '/api/v1/staff/advances',
+        {
+          'staffId': 'SYN-WS1',
+          'amount': 150.0,
+          'requestDate': dateText(today),
+          'reason': 'Temporary test advance',
+        },
+        port: port,
+        apiKeyHeader: apiKey,
+      );
+      expect(created.statusCode, 201);
+      final advanceId = (created.json['data'] as Map<String, dynamic>)['id'] as int;
+      expect(advanceId, greaterThan(0));
+
+      final missing = await deleteRequest(
+        '/api/v1/staff/advances/999999',
+        port: port,
+        apiKeyHeader: apiKey,
+      );
+      expect(missing.statusCode, 404);
+
+      final deleted = await deleteRequest(
+        '/api/v1/staff/advances/$advanceId',
+        port: port,
+        apiKeyHeader: apiKey,
+      );
+      expect(deleted.statusCode, 200);
+      expect((deleted.json['data'] as Map<String, dynamic>)['deleted'], isTrue);
+
+      final remaining = await database.staffManagementDao.getAdvancesByStaff('SYN-WS1');
+      expect(remaining.any((a) => a.id == advanceId), isFalse);
+
+      final settleAfter = await request(
+        '/api/v1/attendance/reports/weekly-settlement'
+        '?from=${dateText(from)}&to=${dateText(today)}&department=Operations&roundTo5=false',
+        port: port,
+        apiKeyHeader: apiKey,
+      );
+      expect(settleAfter.statusCode, 200);
+      final item = ((settleAfter.json['data'] as Map<String, dynamic>)['items'] as List<dynamic>)
+          .cast<Map<String, dynamic>>()
+          .single;
+      expect((item['loans'] as num).toDouble(), closeTo(200.0, 0.001));
     } finally {
       await server.stop();
     }

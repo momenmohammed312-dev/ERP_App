@@ -356,7 +356,11 @@ class StaffManagementDao extends DatabaseAccessor<AppDatabase>
   // ADVANCE MANAGEMENT
 
   Future<List<StaffAdvance>> getAdvancesByStaff(String staffId) =>
-      (select(staffAdvances)..where((a) => a.staffId.equals(staffId))).get();
+      (select(staffAdvances)
+            ..where(
+              (a) => a.staffId.equals(staffId) & a.status.equals('Deleted').not(),
+            ))
+          .get();
 
   Future<void> addAdvance(StaffAdvancesCompanion entry) =>
       into(staffAdvances).insert(entry);
@@ -370,6 +374,17 @@ class StaffManagementDao extends DatabaseAccessor<AppDatabase>
           updatedAt: Value(DateTime.now()),
         ),
       );
+
+  Future<int> softDeleteAdvance(int advanceId) =>
+      (update(staffAdvances)..where(
+            (a) => a.id.equals(advanceId) & a.status.equals('Deleted').not(),
+          ))
+          .write(
+            StaffAdvancesCompanion(
+              status: const Value('Deleted'),
+              updatedAt: Value(DateTime.now()),
+            ),
+          );
 
   Future<void> rejectAdvance(int advanceId, [String? reason]) =>
       (update(staffAdvances)..where((a) => a.id.equals(advanceId))).write(
@@ -469,11 +484,12 @@ class StaffManagementDao extends DatabaseAccessor<AppDatabase>
     return (select(staffAdvances)
           ..where(
             (a) =>
-                (a.requestDate.isBiggerOrEqualValue(startDay) &
-                    a.requestDate.isSmallerThanValue(endExclusive)) |
-                (a.paymentDate.isNotNull() &
-                    a.paymentDate.isBiggerOrEqualValue(startDay) &
-                    a.paymentDate.isSmallerThanValue(endExclusive)),
+                a.status.equals('Deleted').not() &
+                ((a.requestDate.isBiggerOrEqualValue(startDay) &
+                        a.requestDate.isSmallerThanValue(endExclusive)) |
+                    (a.paymentDate.isNotNull() &
+                        a.paymentDate.isBiggerOrEqualValue(startDay) &
+                        a.paymentDate.isSmallerThanValue(endExclusive))),
           )
           ..orderBy([
             (a) => OrderingTerm.desc(a.requestDate),
@@ -483,6 +499,7 @@ class StaffManagementDao extends DatabaseAccessor<AppDatabase>
   }
 
   Future<List<StaffAdvance>> getAllAdvances() => (select(staffAdvances)
+        ..where((a) => a.status.equals('Deleted').not())
         ..orderBy([
           (a) => OrderingTerm.desc(a.requestDate),
           (a) => OrderingTerm.desc(a.id),

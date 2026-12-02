@@ -651,8 +651,9 @@ class AttendanceReportService {
     final isApprovedOrPaid =
         normalizedStatus == 'approved' || normalizedStatus == 'paid';
     final cleanNotes = notes?.trim();
-    await _dao.attachedDatabase.transaction(() async {
-      await _dao.addAdvance(
+    final db = _dao.attachedDatabase;
+    final insertedId = await db.transaction(() async {
+      return db.into(db.staffAdvances).insert(
         StaffAdvancesCompanion.insert(
           staffId: staff.staffId,
           amount: amount,
@@ -669,6 +670,7 @@ class AttendanceReportService {
       );
     });
     return <String, dynamic>{
+      'id': insertedId,
       'staffId': staff.staffId,
       'staffName': staff.name,
       'amount': _round2(amount),
@@ -676,6 +678,15 @@ class AttendanceReportService {
       'status': normalizedStatus,
       'notes': cleanNotes == null || cleanNotes.isEmpty ? null : cleanNotes,
     };
+  }
+
+  /// Soft-deletes a staff advance by [advanceId] atomically.
+  /// Returns `false` if no active advance with [advanceId] exists.
+  Future<bool> deleteAdvanceFromApi(int advanceId) async {
+    final updated = await _dao.attachedDatabase.transaction(
+      () => _dao.softDeleteAdvance(advanceId),
+    );
+    return updated > 0;
   }
 
   Future<List<String>> listDepartments() async {

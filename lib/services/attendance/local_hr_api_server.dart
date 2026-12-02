@@ -194,16 +194,18 @@ class LocalHrApiServer {
     final path = request.uri.path;
     final query = request.uri.queryParameters;
 
-    if (request.method != 'GET' && request.method != 'POST') {
+    if (request.method != 'GET' &&
+        request.method != 'POST' &&
+        request.method != 'DELETE') {
       return _ApiResponse(
         405,
         {
           'error': {
             'code': 'METHOD_NOT_ALLOWED',
-            'message': 'Only GET and POST requests are supported.',
+            'message': 'Only GET, POST, and DELETE requests are supported.',
           },
         },
-        const {'Allow': 'GET, POST'},
+        const {'Allow': 'GET, POST, DELETE'},
       );
     }
 
@@ -256,6 +258,41 @@ class LocalHrApiServer {
           'error': {
             'code': 'METHOD_NOT_ALLOWED',
             'message': 'Only GET requests are supported for this endpoint.',
+          },
+        },
+        const {'Allow': 'GET'},
+      );
+    }
+
+    if (request.method == 'DELETE') {
+      final segs = request.uri.pathSegments;
+      if (segs.length == 5 &&
+          segs[0] == 'api' &&
+          segs[1] == 'v1' &&
+          segs[2] == 'staff' &&
+          segs[3] == 'advances' &&
+          segs[4].isNotEmpty) {
+        if (!allowSalaryApiExport) {
+          return _salaryAccessDenied();
+        }
+        final advanceId = int.tryParse(segs[4]);
+        if (advanceId == null || advanceId <= 0) {
+          return _badRequest('Valid numeric advance id is required.');
+        }
+        final deleted = await _reportService.deleteAdvanceFromApi(advanceId);
+        if (!deleted) {
+          return _notFound('Advance "$advanceId" was not found.');
+        }
+        return _ApiResponse(200, {
+          'data': {'id': advanceId, 'deleted': true},
+        });
+      }
+      return _ApiResponse(
+        405,
+        {
+          'error': {
+            'code': 'METHOD_NOT_ALLOWED',
+            'message': 'DELETE is only supported for /api/v1/staff/advances/:id.',
           },
         },
         const {'Allow': 'GET'},
