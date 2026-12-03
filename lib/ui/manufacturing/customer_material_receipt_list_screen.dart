@@ -1,9 +1,19 @@
+import 'dart:math' as math;
+
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:gap/gap.dart';
+import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
+import 'package:pdf/pdf.dart' show PdfPageFormat;
+import 'package:printing/printing.dart';
 import 'package:pos_offline_desktop/core/database/app_database.dart';
 import 'package:pos_offline_desktop/core/database/dao/customer_material_receipt_dao.dart';
+import 'package:pos_offline_desktop/core/services/unified_print_service.dart'
+    as ups;
+import 'package:pos_offline_desktop/core/theme/madar_colors.dart';
 import 'package:pos_offline_desktop/ui/manufacturing/widgets/mo_form_dialog.dart';
+import 'package:pos_offline_desktop/ui/manufacturing/widgets/searchable_customer_picker.dart';
 import 'package:pos_offline_desktop/ui/manufacturing/widgets/searchable_product_picker.dart';
 
 class CustomerMaterialReceiptListScreen extends StatefulWidget {
@@ -29,25 +39,30 @@ class _CustomerMaterialReceiptListScreenState
 
   Future<void> _loadCustomers() async {
     try {
-      final customers = await widget.db.customerDao
-          .getCustomersForManufacturing();
+      final customers =
+          await widget.db.customerDao.getCustomersForManufacturing();
+      final products =
+          await widget.db.productDao.getAllProductsIncludingCustody();
+      if (!mounted) return;
       setState(() {
         _customerMap = {for (var c in customers) c.id: c};
+        _productMap = {for (var p in products) p.id: p};
         _loading = false;
       });
     } catch (_) {
-      setState(() => _loading = false);
+      if (mounted) setState(() => _loading = false);
     }
   }
 
   Future<void> _openReceiptDialog() async {
-    final res = await showDialog<bool>(
+    final res = await showDialog<dynamic>(
       context: context,
       barrierDismissible: false,
       builder: (_) => CustomerMaterialReceiptDialog(db: widget.db),
     );
-    if (res == true && mounted) {
-      _loadCustomers();
+    if (res != null && res != false && mounted) {
+      await _loadCustomers();
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('تم تسجيل إذن استلام الخامات بنجاح'),
@@ -59,6 +74,93 @@ class _CustomerMaterialReceiptListScreenState
 
   /// Secondary entry to the for-others flow: opens the same manufacturing
   /// order form prefilled with this receipt (receipt → recipe → order).
+  Future<void> _printReceipt(CustomerMaterialReceipt r) async {
+    final customer = _customerMap[r.customerId];
+    final items =
+        await widget.db.customerMaterialReceiptDao.getItemsForReceipt(r.id);
+    final products =
+        await widget.db.productDao.getAllProductsIncludingCustody();
+    final pMap = {for (var p in products) p.id: p};
+
+    final itemsData = items.map((it) {
+      final p = pMap[it.productId];
+      return {
+        'productName': p?.name ?? '#${it.productId}',
+        'received': it.quantityReceived,
+        'defective': it.quantityDefectiveAtReceipt,
+        'accepted': it.quantityAccepted,
+        'unit': p?.unit ?? 'وحدة',
+        'notes': it.rejectionReason ?? it.notes ?? '',
+      };
+    }).toList();
+
+    try {
+      final pdf = await ups.UnifiedPrintService.generateUnifiedDocument(
+        documentType: ups.DocumentType.customerMaterialReceiptCard,
+        data: {
+          'receiptNumber': r.receiptNumber,
+          'date': DateFormat('yyyy/MM/dd HH:mm').format(r.receivedDate),
+          'customerName': customer?.name ?? r.customerId,
+          'receivedBy': r.receivedBy ?? '—',
+          'notes': r.notes ?? '',
+        },
+        additionalData: {'items': itemsData},
+      );
+
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) {
+          final size = MediaQuery.sizeOf(ctx);
+          final isNarrow = size.width < 600;
+          return Dialog(
+            insetPadding: EdgeInsets.all(isNarrow ? 8 : 24),
+            child: SizedBox(
+              width: math.min(900.0, size.width - (isNarrow ? 16 : 48)),
+              height: math.min(750.0, size.height - (isNarrow ? 32 : 64)),
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'إذن استلام خامات العميل — ${r.receiptNumber}',
+                            style: Theme.of(ctx).textTheme.titleMedium,
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close),
+                          onPressed: () => Navigator.pop(ctx),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: PdfPreview(
+                      build: (format) => pdf.save(),
+                      allowPrinting: true,
+                      allowSharing: true,
+                      initialPageFormat: PdfPageFormat.a4,
+                      pdfFileName: 'receipt_${r.receiptNumber}.pdf',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('فشل إنشاء إذن الاستلام PDF: $e')),
+        );
+      }
+    }
+  }
+
   Future<void> _openForOthersOrder(int receiptId) async {
     final res = await showDialog<bool>(
       context: context,
@@ -84,7 +186,7 @@ class _CustomerMaterialReceiptListScreenState
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
-            onPressed: () => setState(() {}),
+            onPressed: _loadCustomers,
             tooltip: 'تحديث',
           ),
         ],
@@ -94,260 +196,337 @@ class _CustomerMaterialReceiptListScreenState
         icon: const Icon(Icons.add),
         label: const Text('إذن استلام جديد'),
       ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : StreamBuilder<List<CustomerMaterialReceipt>>(
-              stream: widget.db.customerMaterialReceiptDao.watchAllReceipts(),
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting &&
-                    !snapshot.hasData) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                final receipts = snapshot.data ?? [];
-                if (receipts.isEmpty) {
-                  return Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.inventory_2_outlined,
-                          size: 64,
-                          color: Colors.grey.shade400,
-                        ),
-                        const Gap(16),
-                        Text(
-                          'لا توجد أذونات استلام خامات مسجلة',
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            color: Colors.grey.shade600,
+      body: Column(
+        children: [
+          // Quick Navigation Strip
+          Container(
+            color: theme.colorScheme.surfaceContainerHighest
+                .withValues(alpha: 0.35),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: () => context.push('/manufacturing/orders'),
+                    icon: const Icon(Icons.precision_manufacturing, size: 18),
+                    label: const Text('أوامر التصنيع'),
+                  ),
+                  const Gap(8),
+                  OutlinedButton.icon(
+                    onPressed: () => context.push('/manufacturing/bom'),
+                    icon: const Icon(Icons.playlist_add_check, size: 18),
+                    label: const Text('الوصفات (BOM)'),
+                  ),
+                  const Gap(8),
+                  FilledButton.tonalIcon(
+                    onPressed: () {},
+                    icon: const Icon(Icons.inventory_2_outlined, size: 18),
+                    label: const Text('خامات العملاء'),
+                  ),
+                  const Gap(8),
+                  OutlinedButton.icon(
+                    onPressed: () => context.push('/manufacturing/reports'),
+                    icon: const Icon(Icons.analytics_outlined, size: 18),
+                    label: const Text('تقارير التصنيع PDF'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Expanded(
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : StreamBuilder<List<CustomerMaterialReceipt>>(
+                    stream:
+                        widget.db.customerMaterialReceiptDao.watchAllReceipts(),
+                    builder: (context, snapshot) {
+                      if (snapshot.connectionState == ConnectionState.waiting &&
+                          !snapshot.hasData) {
+                        return const Center(child: CircularProgressIndicator());
+                      }
+                      final receipts = snapshot.data ?? [];
+                      if (receipts.isEmpty) {
+                        return Center(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                Icons.inventory_2_outlined,
+                                size: 64,
+                                color: context.textMuted,
+                              ),
+                              const Gap(16),
+                              Text(
+                                'لا توجد أذونات استلام خامات مسجلة',
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  color: context.textSecondary,
+                                ),
+                              ),
+                              const Gap(8),
+                              FilledButton.icon(
+                                onPressed: _openReceiptDialog,
+                                icon: const Icon(Icons.add),
+                                label: const Text('تسجيل أول إذن استلام'),
+                              ),
+                            ],
                           ),
-                        ),
-                        const Gap(8),
-                        FilledButton.icon(
-                          onPressed: _openReceiptDialog,
-                          icon: const Icon(Icons.add),
-                          label: const Text('تسجيل أول إذن استلام'),
-                        ),
-                      ],
-                    ),
-                  );
-                }
+                        );
+                      }
 
-                return ListView.separated(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: receipts.length,
-                  separatorBuilder: (_, i) => const Gap(12),
-                  itemBuilder: (context, index) {
-                    final r = receipts[index];
-                    final customer = _customerMap[r.customerId];
-                    return Card(
-                      elevation: 1.5,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: ExpansionTile(
-                        leading: Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: Colors.teal.withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: const Icon(Icons.input, color: Colors.teal),
-                        ),
-                        title: Text(
-                          r.receiptNumber,
-                          style: const TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                        subtitle: Text(
-                          'العميل: ${customer?.name ?? r.customerId} • التاريخ: ${r.receivedDate.toString().substring(0, 16)}',
-                        ),
-                        children: [
-                          FutureBuilder<List<CustomerMaterialReceiptItem>>(
-                            future: widget.db.customerMaterialReceiptDao
-                                .getItemsForReceipt(r.id),
-                            builder: (context, itemSnap) {
-                              final items = itemSnap.data ?? [];
-                              if (itemSnap.connectionState ==
-                                      ConnectionState.waiting &&
-                                  items.isEmpty) {
-                                return const Padding(
-                                  padding: EdgeInsets.all(16),
-                                  child: Center(
-                                    child: CircularProgressIndicator(),
-                                  ),
-                                );
-                              }
-                              return Padding(
-                                padding: const EdgeInsets.all(16),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const Text(
-                                      'الأصناف المستلمة:',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                    const Gap(8),
-                                    Table(
-                                      border: TableBorder.all(
-                                        color: theme.colorScheme.outlineVariant,
-                                      ),
-                                      columnWidths: const {
-                                        0: FlexColumnWidth(3),
-                                        1: FlexColumnWidth(2),
-                                        2: FlexColumnWidth(2),
-                                        3: FlexColumnWidth(2),
-                                        4: FlexColumnWidth(3),
-                                      },
-                                      children: [
-                                        TableRow(
-                                          decoration: BoxDecoration(
-                                            color: theme
-                                                .colorScheme
-                                                .surfaceContainerHighest,
-                                          ),
-                                          children: const [
-                                            Padding(
-                                              padding: EdgeInsets.all(6),
-                                              child: Text(
-                                                'المنتج',
-                                                style: TextStyle(
-                                                  fontWeight: FontWeight.bold,
-                                                ),
-                                              ),
-                                            ),
-                                            Padding(
-                                              padding: EdgeInsets.all(6),
-                                              child: Text(
-                                                'المستلم',
-                                                style: TextStyle(
-                                                  fontWeight: FontWeight.bold,
-                                                ),
-                                              ),
-                                            ),
-                                            Padding(
-                                              padding: EdgeInsets.all(6),
-                                              child: Text(
-                                                'معيب/تالف',
-                                                style: TextStyle(
-                                                  fontWeight: FontWeight.bold,
-                                                ),
-                                              ),
-                                            ),
-                                            Padding(
-                                              padding: EdgeInsets.all(6),
-                                              child: Text(
-                                                'المقبول للعهدة',
-                                                style: TextStyle(
-                                                  fontWeight: FontWeight.bold,
-                                                ),
-                                              ),
-                                            ),
-                                            Padding(
-                                              padding: EdgeInsets.all(6),
-                                              child: Text(
-                                                'ملاحظات / سبب الرفض',
-                                                style: TextStyle(
-                                                  fontWeight: FontWeight.bold,
-                                                ),
-                                              ),
-                                            ),
-                                          ],
+                      return ListView.separated(
+                        padding: const EdgeInsets.all(16),
+                        itemCount: receipts.length,
+                        separatorBuilder: (_, i) => const Gap(12),
+                        itemBuilder: (context, index) {
+                          final r = receipts[index];
+                          final customer = _customerMap[r.customerId];
+                          return Card(
+                            elevation: 1.5,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: ExpansionTile(
+                              leading: Container(
+                                padding: const EdgeInsets.all(8),
+                                decoration: BoxDecoration(
+                                  color: Colors.teal.withValues(alpha: 0.1),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child:
+                                    const Icon(Icons.input, color: Colors.teal),
+                              ),
+                              title: Text(
+                                r.receiptNumber,
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.bold),
+                              ),
+                              subtitle: Text(
+                                'العميل: ${customer?.name ?? r.customerId} • التاريخ: ${r.receivedDate.toString().substring(0, 16)}',
+                              ),
+                              children: [
+                                FutureBuilder<
+                                    List<CustomerMaterialReceiptItem>>(
+                                  future: widget.db.customerMaterialReceiptDao
+                                      .getItemsForReceipt(r.id),
+                                  builder: (context, itemSnap) {
+                                    final items = itemSnap.data ?? [];
+                                    if (itemSnap.connectionState ==
+                                            ConnectionState.waiting &&
+                                        items.isEmpty) {
+                                      return const Padding(
+                                        padding: EdgeInsets.all(16),
+                                        child: Center(
+                                          child: CircularProgressIndicator(),
                                         ),
-                                        for (final it in items)
-                                          TableRow(
+                                      );
+                                    }
+                                    return Padding(
+                                      padding: const EdgeInsets.all(16),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          const Text(
+                                            'الأصناف المستلمة:',
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                          const Gap(8),
+                                          SingleChildScrollView(
+                                            scrollDirection: Axis.horizontal,
+                                            child: ConstrainedBox(
+                                              constraints: const BoxConstraints(
+                                                  minWidth: 520),
+                                              child: Table(
+                                                border: TableBorder.all(
+                                                  color: theme.colorScheme
+                                                      .outlineVariant,
+                                                ),
+                                                columnWidths: const {
+                                                  0: FixedColumnWidth(160),
+                                                  1: FixedColumnWidth(90),
+                                                  2: FixedColumnWidth(90),
+                                                  3: FixedColumnWidth(110),
+                                                  4: FixedColumnWidth(150),
+                                                },
+                                                children: [
+                                                  TableRow(
+                                                    decoration: BoxDecoration(
+                                                      color: theme.colorScheme
+                                                          .surfaceContainerHighest,
+                                                    ),
+                                                    children: const [
+                                                      Padding(
+                                                        padding:
+                                                            EdgeInsets.all(6),
+                                                        child: Text(
+                                                          'المنتج',
+                                                          style: TextStyle(
+                                                            fontWeight:
+                                                                FontWeight.bold,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      Padding(
+                                                        padding:
+                                                            EdgeInsets.all(6),
+                                                        child: Text(
+                                                          'المستلم',
+                                                          style: TextStyle(
+                                                            fontWeight:
+                                                                FontWeight.bold,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      Padding(
+                                                        padding:
+                                                            EdgeInsets.all(6),
+                                                        child: Text(
+                                                          'معيب/تالف',
+                                                          style: TextStyle(
+                                                            fontWeight:
+                                                                FontWeight.bold,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      Padding(
+                                                        padding:
+                                                            EdgeInsets.all(6),
+                                                        child: Text(
+                                                          'المقبول للعهدة',
+                                                          style: TextStyle(
+                                                            fontWeight:
+                                                                FontWeight.bold,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      Padding(
+                                                        padding:
+                                                            EdgeInsets.all(6),
+                                                        child: Text(
+                                                          'ملاحظات / سبب الرفض',
+                                                          style: TextStyle(
+                                                            fontWeight:
+                                                                FontWeight.bold,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                  for (final it in items)
+                                                    TableRow(
+                                                      children: [
+                                                        Padding(
+                                                          padding:
+                                                              const EdgeInsets
+                                                                  .all(6),
+                                                          child: Text(
+                                                            _productMap[it
+                                                                        .productId]
+                                                                    ?.name ??
+                                                                '#${it.productId}',
+                                                          ),
+                                                        ),
+                                                        Padding(
+                                                          padding:
+                                                              const EdgeInsets
+                                                                  .all(6),
+                                                          child: Text(
+                                                            '${it.quantityReceived}',
+                                                          ),
+                                                        ),
+                                                        Padding(
+                                                          padding:
+                                                              const EdgeInsets
+                                                                  .all(6),
+                                                          child: Text(
+                                                            '${it.quantityDefectiveAtReceipt}',
+                                                            style: TextStyle(
+                                                              color: it.quantityDefectiveAtReceipt >
+                                                                      0
+                                                                  ? Colors.red
+                                                                  : context
+                                                                      .textPrimary,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                        Padding(
+                                                          padding:
+                                                              const EdgeInsets
+                                                                  .all(6),
+                                                          child: Text(
+                                                            '${it.quantityAccepted}',
+                                                            style:
+                                                                const TextStyle(
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .bold,
+                                                              color:
+                                                                  Colors.green,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                        Padding(
+                                                          padding:
+                                                              const EdgeInsets
+                                                                  .all(6),
+                                                          child: Text(
+                                                            it.rejectionReason ??
+                                                                it.notes ??
+                                                                '-',
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                          if (r.notes != null &&
+                                              r.notes!.isNotEmpty) ...[
+                                            const Gap(8),
+                                            Text('ملاحظات الإذن: ${r.notes}'),
+                                          ],
+                                          const Gap(12),
+                                          Wrap(
+                                            spacing: 12,
+                                            runSpacing: 8,
                                             children: [
-                                              Padding(
-                                                padding: const EdgeInsets.all(
-                                                  6,
-                                                ),
-                                                child: Text(
-                                                  _productMap[it.productId]
-                                                          ?.name ??
-                                                      it.productId.toString(),
-                                                ),
+                                              FilledButton.tonalIcon(
+                                                onPressed: () =>
+                                                    _openForOthersOrder(r.id),
+                                                icon: const Icon(Icons
+                                                    .precision_manufacturing),
+                                                label: const Text(
+                                                    'إنشاء أمر تشغيل للغير'),
                                               ),
-                                              Padding(
-                                                padding: const EdgeInsets.all(
-                                                  6,
-                                                ),
-                                                child: Text(
-                                                  '${it.quantityReceived}',
-                                                ),
-                                              ),
-                                              Padding(
-                                                padding: const EdgeInsets.all(
-                                                  6,
-                                                ),
-                                                child: Text(
-                                                  '${it.quantityDefectiveAtReceipt}',
-                                                  style: TextStyle(
-                                                    color:
-                                                        it.quantityDefectiveAtReceipt >
-                                                            0
-                                                        ? Colors.red
-                                                        : Colors.black,
-                                                  ),
-                                                ),
-                                              ),
-                                              Padding(
-                                                padding: const EdgeInsets.all(
-                                                  6,
-                                                ),
-                                                child: Text(
-                                                  '${it.quantityAccepted}',
-                                                  style: const TextStyle(
-                                                    fontWeight: FontWeight.bold,
-                                                    color: Colors.green,
-                                                  ),
-                                                ),
-                                              ),
-                                              Padding(
-                                                padding: const EdgeInsets.all(
-                                                  6,
-                                                ),
-                                                child: Text(
-                                                  it.rejectionReason ??
-                                                      it.notes ??
-                                                      '-',
-                                                ),
+                                              OutlinedButton.icon(
+                                                onPressed: () =>
+                                                    _printReceipt(r),
+                                                icon: const Icon(
+                                                    Icons.picture_as_pdf),
+                                                label: const Text(
+                                                    'طباعة إذن الاستلام PDF'),
                                               ),
                                             ],
                                           ),
-                                      ],
-                                    ),
-                                    if (r.notes != null &&
-                                        r.notes!.isNotEmpty) ...[
-                                      const Gap(8),
-                                      Text('ملاحظات الإذن: ${r.notes}'),
-                                    ],
-                                    const Gap(12),
-                                    Align(
-                                      alignment:
-                                          AlignmentDirectional.centerStart,
-                                      child: FilledButton.tonalIcon(
-                                        onPressed: () =>
-                                            _openForOthersOrder(r.id),
-                                        icon: const Icon(
-                                          Icons.precision_manufacturing,
-                                        ),
-                                        label: const Text(
-                                          'إنشاء أمر تشغيل للغير',
-                                        ),
+                                        ],
                                       ),
-                                    ),
-                                  ],
+                                    );
+                                  },
                                 ),
-                              );
-                            },
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                );
-              },
-            ),
+                              ],
+                            ),
+                          );
+                        },
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -370,7 +549,6 @@ class _CustomerMaterialReceiptDialogState
 
   String? _selectedCustomerId;
   List<Customer> _customers = [];
-  List<Product> _products = [];
   bool _loading = true;
   bool _submitting = false;
   String? _error;
@@ -385,17 +563,18 @@ class _CustomerMaterialReceiptDialogState
 
   Future<void> _loadData() async {
     try {
-      final custs = await widget.db.customerDao.getCustomersForManufacturing();
-      final prods = await widget.db.productDao.getAllProducts();
+      final custs =
+          await widget.db.customerDao.getCustomersForManufacturing();
+      await widget.db.productDao.getAllProductsIncludingCustody();
+      if (!mounted) return;
       setState(() {
         _customers = custs;
-        _products = prods;
         _loading = false;
-        if (prods.isNotEmpty) {
-          _itemRows.add(_ReceiptItemRow(selectedProductId: prods.first.id));
-        }
+        // Start with an empty product selection (no auto-pick of unrelated items).
+        _itemRows.add(_ReceiptItemRow());
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _loading = false;
         _error = 'فشل التحميل: $e';
@@ -404,9 +583,8 @@ class _CustomerMaterialReceiptDialogState
   }
 
   void _addItemRow() {
-    if (_products.isEmpty) return;
     setState(() {
-      _itemRows.add(_ReceiptItemRow(selectedProductId: _products.first.id));
+      _itemRows.add(_ReceiptItemRow());
     });
   }
 
@@ -483,7 +661,8 @@ class _CustomerMaterialReceiptDialogState
                             ? null
                             : unitCtrl.text.trim(),
                       ),
-                      productType: const Value('raw_material'),
+                      productType: const Value('custody_only'),
+                      status: const Value('Custody'),
                     ),
                   );
                   if (ctx.mounted) Navigator.pop(ctx, id);
@@ -497,11 +676,12 @@ class _CustomerMaterialReceiptDialogState
         ),
       ),
     );
+    nameCtrl.dispose();
+    unitCtrl.dispose();
     if (created == null || !mounted) return;
-    final prods = await widget.db.productDao.getAllProducts();
+    await widget.db.productDao.getAllProductsIncludingCustody();
     if (!mounted) return;
     setState(() {
-      _products = prods;
       if (row == null) {
         _itemRows.add(_ReceiptItemRow(selectedProductId: created));
       } else {
@@ -521,22 +701,20 @@ class _CustomerMaterialReceiptDialogState
       return;
     }
 
-    setState(() {
-      _submitting = true;
-      _error = null;
-    });
-
-    // BUG-006 guard: validate the product id explicitly (the form
-    // validator already blocks it; this keeps the money path safe).
+    // BUG-006 guard: validate every product id before locking into submitting.
     for (final r in _itemRows) {
       if (r.selectedProductId == null) {
         setState(
-          () => _error =
-              '\u0627\u062E\u062A\u0631 \u0627\u0644\u0645\u0646\u062A\u062C / \u0627\u0644\u062E\u0627\u0645\u0629 \u0641\u064A \u0643\u0644 \u0633\u0637\u0631',
+          () => _error = 'اختر المنتج / الخامة في كل سطر',
         );
         return;
       }
     }
+
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
 
     try {
       final inputs = _itemRows.map((r) {
@@ -555,7 +733,8 @@ class _CustomerMaterialReceiptDialogState
         );
       }).toList();
 
-      await widget.db.customerMaterialReceiptDao.receiveCustomerMaterial(
+      final receipt =
+          await widget.db.customerMaterialReceiptDao.receiveCustomerMaterial(
         customerId: _selectedCustomerId!,
         items: inputs,
         receivedBy: _receivedByCtrl.text.trim().isEmpty
@@ -564,7 +743,7 @@ class _CustomerMaterialReceiptDialogState
         notes: _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim(),
       );
 
-      if (mounted) Navigator.of(context).pop(true);
+      if (mounted) Navigator.of(context).pop(receipt);
     } catch (e) {
       setState(() {
         _submitting = false;
@@ -586,12 +765,21 @@ class _CustomerMaterialReceiptDialogState
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final screen = MediaQuery.sizeOf(context);
+    final isMobile = screen.width < 600;
     return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      insetPadding: EdgeInsets.symmetric(
+        horizontal: isMobile ? 12 : 24,
+        vertical: isMobile ? 16 : 24,
+      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 800, maxHeight: 750),
+        constraints: BoxConstraints(
+          maxWidth: 820,
+          maxHeight: screen.height * 0.9,
+        ),
         child: Padding(
-          padding: const EdgeInsets.all(24),
+          padding: EdgeInsets.all(isMobile ? 16 : 24),
           child: _loading
               ? const Center(child: CircularProgressIndicator())
               : Form(
@@ -605,17 +793,27 @@ class _CustomerMaterialReceiptDialogState
                           children: [
                             const Icon(Icons.input, color: Colors.teal),
                             const Gap(8),
-                            Text(
-                              'إذن استلام خامات من العميل (عهدة تشغيل للغير)',
-                              style: theme.textTheme.titleLarge?.copyWith(
-                                fontWeight: FontWeight.bold,
+                            Expanded(
+                              child: Text(
+                                'إذن استلام خامات من العميل (عهدة تشغيل للغير)',
+                                style: (isMobile
+                                        ? theme.textTheme.titleMedium
+                                        : theme.textTheme.titleLarge)
+                                    ?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.close),
+                              onPressed: () => Navigator.pop(context),
                             ),
                           ],
                         ),
                         const Divider(height: 24),
                         if (_error != null) ...[
                           Container(
+                            width: double.infinity,
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
                               color: theme.colorScheme.errorContainer,
@@ -630,80 +828,94 @@ class _CustomerMaterialReceiptDialogState
                           ),
                           const Gap(16),
                         ],
-                        DropdownButtonFormField<String>(
-                          initialValue: _selectedCustomerId,
-                          decoration: const InputDecoration(
-                            labelText: 'العميل المورد للخامات *',
-                            border: OutlineInputBorder(),
-                            prefixIcon: Icon(Icons.person),
-                          ),
-                          items: _customers
-                              .map(
-                                (c) => DropdownMenuItem(
-                                  value: c.id,
-                                  child: Text('${c.name} (${c.id})'),
-                                ),
-                              )
-                              .toList(),
-                          onChanged: (v) =>
-                              setState(() => _selectedCustomerId = v),
-                          validator: (v) => v == null ? 'اختر العميل' : null,
+                        SearchableCustomerPicker(
+                          db: widget.db,
+                          customers: _customers,
+                          initialCustomerId: _selectedCustomerId,
+                          label: 'العميل المورد للخامات *',
+                          hintText: 'اكتب اسم العميل أو رقم الهاتف...',
+                          validator: (c) => c == null ? 'اختر العميل' : null,
+                          onSelected: (c) =>
+                              setState(() => _selectedCustomerId = c?.id),
                         ),
                         const Gap(16),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: TextFormField(
-                                controller: _receivedByCtrl,
-                                decoration: const InputDecoration(
-                                  labelText: 'المستلم / الفاحص',
-                                  border: OutlineInputBorder(),
-                                  prefixIcon: Icon(Icons.badge),
+                        if (isMobile) ...[
+                          TextFormField(
+                            controller: _receivedByCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'المستلم / الفاحص',
+                              border: OutlineInputBorder(),
+                              prefixIcon: Icon(Icons.badge),
+                            ),
+                          ),
+                          const Gap(12),
+                          TextFormField(
+                            controller: _notesCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'ملاحظات الإذن',
+                              border: OutlineInputBorder(),
+                              prefixIcon: Icon(Icons.notes),
+                            ),
+                          ),
+                        ] else
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextFormField(
+                                  controller: _receivedByCtrl,
+                                  decoration: const InputDecoration(
+                                    labelText: 'المستلم / الفاحص',
+                                    border: OutlineInputBorder(),
+                                    prefixIcon: Icon(Icons.badge),
+                                  ),
                                 ),
                               ),
-                            ),
-                            const Gap(16),
-                            Expanded(
-                              child: TextFormField(
-                                controller: _notesCtrl,
-                                decoration: const InputDecoration(
-                                  labelText: 'ملاحظات الإذن',
-                                  border: OutlineInputBorder(),
-                                  prefixIcon: Icon(Icons.notes),
+                              const Gap(16),
+                              Expanded(
+                                child: TextFormField(
+                                  controller: _notesCtrl,
+                                  decoration: const InputDecoration(
+                                    labelText: 'ملاحظات الإذن',
+                                    border: OutlineInputBorder(),
+                                    prefixIcon: Icon(Icons.notes),
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
-                        ),
-                        const Gap(24),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            ],
+                          ),
+                        const Gap(20),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          alignment: WrapAlignment.spaceBetween,
                           children: [
-                            Expanded(
-                              child: const Text(
-                                'الأصناف وفحص الاستلام (المعيب لا يدخل العهدة)',
-                                style: TextStyle(fontWeight: FontWeight.bold),
-                              ),
+                            const Text(
+                              'الأصناف وفحص الاستلام (المعيب لا يدخل العهدة)',
+                              style: TextStyle(fontWeight: FontWeight.bold),
                             ),
-                            TextButton.icon(
-                              key: const Key('fe006-add-custody-product'),
-                              onPressed: () => _createCustodyProduct(
-                                _itemRows.isEmpty ||
-                                        _itemRows.first.selectedProductId !=
-                                            null
-                                    ? null
-                                    : _itemRows.first,
-                              ),
-                              icon: const Icon(Icons.new_label),
-                              label: const Text(
-                                '\u0625\u0636\u0627\u0641\u0629 \u0635\u0646\u0641 \u0639\u0647\u062F\u0629',
-                              ),
-                            ),
-                            const Gap(8),
-                            FilledButton.tonalIcon(
-                              onPressed: _addItemRow,
-                              icon: const Icon(Icons.add),
-                              label: const Text('إضافة صنف'),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: [
+                                TextButton.icon(
+                                  key: const Key('fe006-add-custody-product'),
+                                  onPressed: () => _createCustodyProduct(
+                                    _itemRows.isEmpty ||
+                                            _itemRows.first.selectedProductId !=
+                                                null
+                                        ? null
+                                        : _itemRows.first,
+                                  ),
+                                  icon: const Icon(Icons.new_label),
+                                  label: const Text('إضافة صنف عهدة'),
+                                ),
+                                FilledButton.tonalIcon(
+                                  onPressed: _addItemRow,
+                                  icon: const Icon(Icons.add),
+                                  label: const Text('إضافة صنف'),
+                                ),
+                              ],
                             ),
                           ],
                         ),
@@ -712,7 +924,7 @@ class _CustomerMaterialReceiptDialogState
                           _buildItemRowWidget(i),
                           const Gap(8),
                         ],
-                        const Gap(24),
+                        const Gap(20),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.end,
                           children: [
@@ -748,95 +960,120 @@ class _CustomerMaterialReceiptDialogState
   }
 
   Widget _buildItemRowWidget(int idx) {
-    final theme = Theme.of(context);
     final row = _itemRows[idx];
+    final productPicker = SearchableProductPicker(
+      db: widget.db,
+      label: 'المنتج / الخامة',
+      includeCustody: true,
+      productTypeHint: 'custody_only',
+      initialProductId: row.selectedProductId,
+      // BUG-006: without a validator the form accepted a row with
+      // no product and the submit path crashed on the null id.
+      validator: (v) => v == null ? 'اختر المنتج أو الخامة' : null,
+      onChanged: (p) => setState(() => row.selectedProductId = p?.id),
+    );
+    final qtyReceivedField = TextFormField(
+      controller: row.qtyReceivedCtrl,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      decoration: const InputDecoration(
+        labelText: 'المستلم كلياً',
+        hintText: '0',
+        border: OutlineInputBorder(),
+        isDense: true,
+      ),
+      validator: (v) {
+        final n = double.tryParse(v ?? '');
+        if (n == null || n <= 0) return 'أدخل كمية > 0';
+        return null;
+      },
+    );
+    final qtyDefectiveField = TextFormField(
+      controller: row.qtyDefectiveCtrl,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      decoration: const InputDecoration(
+        labelText: 'تالف الفحص',
+        border: OutlineInputBorder(),
+        isDense: true,
+      ),
+      validator: (v) {
+        final def = double.tryParse(v ?? '0') ?? 0.0;
+        final rec = double.tryParse(row.qtyReceivedCtrl.text.trim()) ?? 0.0;
+        if (def < 0) return 'قيمة سالبة';
+        if (def > rec) return 'التالف > المستلم';
+        return null;
+      },
+    );
+    final reasonField = TextFormField(
+      controller: row.reasonCtrl,
+      decoration: const InputDecoration(
+        labelText: 'سبب الرفض/التلف',
+        border: OutlineInputBorder(),
+        isDense: true,
+      ),
+    );
+
     return Card(
-      color: theme.colorScheme.surfaceContainerHighest,
+      color: context.bgSurface.withValues(alpha: 0.45),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(8),
-        side: BorderSide(color: theme.colorScheme.outlineVariant),
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(color: context.borderColor),
       ),
       child: Padding(
         padding: const EdgeInsets.all(12),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              flex: 3,
-              child: SearchableProductPicker(
-                db: widget.db,
-                label: 'المنتج / الخامة',
-                initialProductId: row.selectedProductId,
-                // BUG-006: without a validator the form accepted a row with
-                // no product and the submit path crashed on the null id.
-                validator: (v) => v == null
-                    ? '\u0627\u062E\u062A\u0631 \u0627\u0644\u0645\u0646\u062A\u062C \u0623\u0648 \u0627\u0644\u062E\u0627\u0645\u0629'
-                    : null,
-                onChanged: (p) => setState(() => row.selectedProductId = p?.id),
-              ),
-            ),
-            const Gap(8),
-            Expanded(
-              flex: 2,
-              child: TextFormField(
-                controller: row.qtyReceivedCtrl,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: const InputDecoration(
-                  labelText: 'المستلم كلياً',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-                validator: (v) {
-                  final n = double.tryParse(v ?? '');
-                  if (n == null || n <= 0) return 'أدخل كمية > 0';
-                  return null;
-                },
-              ),
-            ),
-            const Gap(8),
-            Expanded(
-              flex: 2,
-              child: TextFormField(
-                controller: row.qtyDefectiveCtrl,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: const InputDecoration(
-                  labelText: 'تالف الفحص',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-                validator: (v) {
-                  final def = double.tryParse(v ?? '0') ?? 0.0;
-                  final rec =
-                      double.tryParse(row.qtyReceivedCtrl.text.trim()) ?? 0.0;
-                  if (def < 0) return 'قيمة سالبة';
-                  if (def > rec) return 'التالف > المستلم';
-                  return null;
-                },
-              ),
-            ),
-            const Gap(8),
-            Expanded(
-              flex: 3,
-              child: TextFormField(
-                controller: row.reasonCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'سبب الرفض/التلف',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-              ),
-            ),
-            if (_itemRows.length > 1)
-              IconButton(
-                icon: const Icon(Icons.delete_outline, color: Colors.red),
-                onPressed: () => _removeItemRow(idx),
-                tooltip: 'حذف السطر',
-              ),
-          ],
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final isNarrow = constraints.maxWidth < 600;
+            if (isNarrow) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: productPicker),
+                      if (_itemRows.length > 1)
+                        IconButton(
+                          icon: const Icon(
+                            Icons.delete_outline,
+                            color: Colors.red,
+                          ),
+                          onPressed: () => _removeItemRow(idx),
+                          tooltip: 'حذف السطر',
+                        ),
+                    ],
+                  ),
+                  const Gap(8),
+                  Row(
+                    children: [
+                      Expanded(child: qtyReceivedField),
+                      const Gap(8),
+                      Expanded(child: qtyDefectiveField),
+                    ],
+                  ),
+                  const Gap(8),
+                  reasonField,
+                ],
+              );
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(flex: 3, child: productPicker),
+                const Gap(8),
+                Expanded(flex: 2, child: qtyReceivedField),
+                const Gap(8),
+                Expanded(flex: 2, child: qtyDefectiveField),
+                const Gap(8),
+                Expanded(flex: 3, child: reasonField),
+                if (_itemRows.length > 1)
+                  IconButton(
+                    icon: const Icon(Icons.delete_outline, color: Colors.red),
+                    onPressed: () => _removeItemRow(idx),
+                    tooltip: 'حذف السطر',
+                  ),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -845,9 +1082,7 @@ class _CustomerMaterialReceiptDialogState
 
 class _ReceiptItemRow {
   int? selectedProductId;
-  final TextEditingController qtyReceivedCtrl = TextEditingController(
-    text: '100',
-  );
+  final TextEditingController qtyReceivedCtrl = TextEditingController();
   final TextEditingController qtyDefectiveCtrl = TextEditingController(
     text: '0',
   );

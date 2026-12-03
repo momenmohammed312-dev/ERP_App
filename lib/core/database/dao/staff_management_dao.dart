@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import 'package:pos_offline_desktop/core/database/app_database.dart';
 import 'package:pos_offline_desktop/core/database/tables/staff_management_tables.dart'
     as staff_tables;
+import 'package:pos_offline_desktop/services/attendance/attendance_deduction_calculator.dart';
 
 part 'staff_management_dao.g.dart';
 
@@ -23,7 +24,9 @@ class StaffManagementDao extends DatabaseAccessor<AppDatabase>
 
   // STAFF MANAGEMENT
 
-  Future<List<Staff>> getAllStaff() => select(staffTable).get();
+  Future<List<Staff>> getAllStaff() => (select(
+    staffTable,
+  )..where((s) => s.status.equals('deleted').not())).get();
 
   Future<Staff?> getStaffById(String staffId) => (select(
     staffTable,
@@ -38,20 +41,45 @@ class StaffManagementDao extends DatabaseAccessor<AppDatabase>
 
   Future<void> updateStaff(Staff entry) => update(staffTable).replace(entry);
 
-  Future<void> deleteStaff(String staffId) =>
-      (delete(staffTable)..where((s) => s.staffId.equals(staffId))).go();
+  Future<void> deleteStaff(String staffId) async {
+    // 1. فحص العهد المالية المفتوحة لمنع فقدان وسقوط العهد النشطة
+    final openCustodies = await (select(db.cashCustodies)
+      ..where((c) => c.staffId.equals(staffId) & c.status.equals('open')))
+      .get();
+    if (openCustodies.isNotEmpty) {
+      throw Exception('لا يمكن حذف الموظف لوجود عهدة مالية مفتوحة مسجلة باسمه');
+    }
+
+    // 2. تطبيق الحذف الآمن (Soft Delete) وإلغاء ربط أجهزة البصمة ذرياً
+    await db.transaction(() async {
+      await (update(staffTable)..where((s) => s.staffId.equals(staffId))).write(
+        StaffTableCompanion(
+          status: const Value('deleted'),
+          isActive: const Value(false),
+          updatedAt: Value(DateTime.now()),
+        ),
+      );
+
+      await (delete(db.staffBiometricMappings)
+        ..where((m) => m.staffId.equals(staffId))).go();
+    });
+  }
 
   Future<int> getStaffCount() async {
     final countExp = staffTable.id.count();
     final result = await (selectOnly(
       staffTable,
-    )..addColumns([countExp])).getSingle();
+    )
+      ..where(staffTable.status.equals('deleted').not())
+      ..addColumns([countExp])).getSingle();
     return result.read(countExp) ?? 0;
   }
 
   // WATCH STREAMS FOR REAL-TIME UPDATES
 
-  Stream<List<Staff>> watchAllStaff() => select(staffTable).watch();
+  Stream<List<Staff>> watchAllStaff() => (select(
+    staffTable,
+  )..where((s) => s.status.equals('deleted').not())).watch();
 
   Stream<List<Staff>> watchActiveStaff() => (select(
     staffTable,
@@ -86,6 +114,29 @@ class StaffManagementDao extends DatabaseAccessor<AppDatabase>
               a.date.isBiggerOrEqualValue(day) &
               a.date.isSmallerThanValue(nextDay),
         ))
+        .get();
+  }
+
+  Future<List<Attendance>> getAttendanceByDateRange(
+    DateTime startDate,
+    DateTime endDate,
+  ) {
+    final startDay = DateTime(startDate.year, startDate.month, startDate.day);
+    final endExclusive = DateTime(
+      endDate.year,
+      endDate.month,
+      endDate.day,
+    ).add(const Duration(days: 1));
+    return (select(attendanceTable)
+          ..where(
+            (a) =>
+                a.date.isBiggerOrEqualValue(startDay) &
+                a.date.isSmallerThanValue(endExclusive),
+          )
+          ..orderBy([
+            (a) => OrderingTerm.asc(a.date),
+            (a) => OrderingTerm.asc(a.staffId),
+          ]))
         .get();
   }
 
@@ -210,7 +261,38 @@ class StaffManagementDao extends DatabaseAccessor<AppDatabase>
     String? finalStatus = status;
 
     if (finalWorkingHours == null && record.checkInTime != null) {
-      final diffMinutes = now.difference(record.checkInTime!).inMinutes;
+      int diffMinutes = now.difference(record.checkInTime!).inMinutes;
+      try {
+        final restRow = await (db.select(db.attendanceSettings)
+              ..where((s) => s.settingKey.equals('rest_break_enabled')))
+            .getSingleOrNull();
+        if (restRow?.settingValue.toLowerCase() == 'true' && diffMinutes > 0) {
+          final startRow = await (db.select(db.attendanceSettings)
+                ..where((s) => s.settingKey.equals('rest_break_start')))
+              .getSingleOrNull();
+          final endRow = await (db.select(db.attendanceSettings)
+                ..where((s) => s.settingKey.equals('rest_break_end')))
+              .getSingleOrNull();
+          final startStr = startRow?.settingValue ?? '13:00';
+          final endStr = endRow?.settingValue ?? '14:00';
+          final sp = startStr.split(':');
+          final ep = endStr.split(':');
+          final rs = (int.tryParse(sp[0]) ?? 13) * 60 +
+              (int.tryParse(sp.length > 1 ? sp[1] : '0') ?? 0);
+          final re = (int.tryParse(ep[0]) ?? 14) * 60 +
+              (int.tryParse(ep.length > 1 ? ep[1] : '0') ?? 0);
+          final inM =
+              record.checkInTime!.hour * 60 + record.checkInTime!.minute;
+          final outM = now.hour * 60 + now.minute;
+          final overlap = AttendanceDeductionRules.calculateWindowOverlap(
+            windowAStart: inM,
+            windowAEnd: outM,
+            windowBStart: rs,
+            windowBEnd: re,
+          );
+          diffMinutes = (diffMinutes - overlap).clamp(0, diffMinutes);
+        }
+      } catch (_) {}
       finalWorkingHours = diffMinutes / 60.0;
     }
 
@@ -274,10 +356,44 @@ class StaffManagementDao extends DatabaseAccessor<AppDatabase>
   // ADVANCE MANAGEMENT
 
   Future<List<StaffAdvance>> getAdvancesByStaff(String staffId) =>
-      (select(staffAdvances)..where((a) => a.staffId.equals(staffId))).get();
+      (select(staffAdvances)
+            ..where(
+              (a) => a.staffId.equals(staffId) & a.status.equals('Deleted').not(),
+            ))
+          .get();
 
   Future<void> addAdvance(StaffAdvancesCompanion entry) =>
       into(staffAdvances).insert(entry);
+
+  Future<void> approveAdvance(int advanceId, [String? approvedBy]) =>
+      (update(staffAdvances)..where((a) => a.id.equals(advanceId))).write(
+        StaffAdvancesCompanion(
+          status: const Value('approved'),
+          approvedBy: Value(approvedBy),
+          approvedAt: Value(DateTime.now()),
+          updatedAt: Value(DateTime.now()),
+        ),
+      );
+
+  Future<int> softDeleteAdvance(int advanceId) =>
+      (update(staffAdvances)..where(
+            (a) => a.id.equals(advanceId) & a.status.equals('Deleted').not(),
+          ))
+          .write(
+            StaffAdvancesCompanion(
+              status: const Value('Deleted'),
+              updatedAt: Value(DateTime.now()),
+            ),
+          );
+
+  Future<void> rejectAdvance(int advanceId, [String? reason]) =>
+      (update(staffAdvances)..where((a) => a.id.equals(advanceId))).write(
+        StaffAdvancesCompanion(
+          status: const Value('rejected'),
+          rejectionReason: Value(reason),
+          updatedAt: Value(DateTime.now()),
+        ),
+      );
 
   // PAYROLL MANAGEMENT
 
@@ -328,4 +444,105 @@ class StaffManagementDao extends DatabaseAccessor<AppDatabase>
 
   Future<void> addPerformanceReview(PerformanceReviewsCompanion entry) =>
       into(performanceReviews).insert(entry);
+
+  // READ-ONLY BATCH QUERIES FOR STAFF REPORTS
+
+  Future<List<Payroll>> getPayrollsByDateRange(
+    DateTime startDate,
+    DateTime endDate,
+  ) {
+    final startDay = DateTime(startDate.year, startDate.month, startDate.day);
+    final endExclusive = DateTime(
+      endDate.year,
+      endDate.month,
+      endDate.day,
+    ).add(const Duration(days: 1));
+    return (select(payrollTable)
+          ..where(
+            (p) =>
+                p.status.equals('cancelled').not() &
+                p.periodEnd.isBiggerOrEqualValue(startDay) &
+                p.periodStart.isSmallerThanValue(endExclusive),
+          )
+          ..orderBy([
+            (p) => OrderingTerm.asc(p.periodStart),
+            (p) => OrderingTerm.asc(p.staffId),
+          ]))
+        .get();
+  }
+
+  Future<List<StaffAdvance>> getAdvancesByDateRange(
+    DateTime startDate,
+    DateTime endDate,
+  ) {
+    final startDay = DateTime(startDate.year, startDate.month, startDate.day);
+    final endExclusive = DateTime(
+      endDate.year,
+      endDate.month,
+      endDate.day,
+    ).add(const Duration(days: 1));
+    return (select(staffAdvances)
+          ..where(
+            (a) =>
+                a.status.equals('Deleted').not() &
+                ((a.requestDate.isBiggerOrEqualValue(startDay) &
+                        a.requestDate.isSmallerThanValue(endExclusive)) |
+                    (a.paymentDate.isNotNull() &
+                        a.paymentDate.isBiggerOrEqualValue(startDay) &
+                        a.paymentDate.isSmallerThanValue(endExclusive))),
+          )
+          ..orderBy([
+            (a) => OrderingTerm.desc(a.requestDate),
+            (a) => OrderingTerm.desc(a.id),
+          ]))
+        .get();
+  }
+
+  Future<List<StaffAdvance>> getAllAdvances() => (select(staffAdvances)
+        ..where((a) => a.status.equals('Deleted').not())
+        ..orderBy([
+          (a) => OrderingTerm.desc(a.requestDate),
+          (a) => OrderingTerm.desc(a.id),
+        ]))
+      .get();
+
+  Future<List<Vacation>> getVacationsByDateRange(
+    DateTime startDate,
+    DateTime endDate,
+  ) {
+    final startDay = DateTime(startDate.year, startDate.month, startDate.day);
+    final endExclusive = DateTime(
+      endDate.year,
+      endDate.month,
+      endDate.day,
+    ).add(const Duration(days: 1));
+    return (select(vacations)
+          ..where(
+            (v) =>
+                v.endDate.isBiggerOrEqualValue(startDay) &
+                v.startDate.isSmallerThanValue(endExclusive),
+          )
+          ..orderBy([(v) => OrderingTerm.desc(v.startDate)]))
+        .get();
+  }
+
+  Future<List<RewardPenalty>> getRewardsPenaltiesByDateRange(
+    DateTime startDate,
+    DateTime endDate,
+  ) {
+    final startDay = DateTime(startDate.year, startDate.month, startDate.day);
+    final endExclusive = DateTime(
+      endDate.year,
+      endDate.month,
+      endDate.day,
+    ).add(const Duration(days: 1));
+    return (select(rewardsPenalties)
+          ..where(
+            (r) =>
+                r.effectiveDate.isBiggerOrEqualValue(startDay) &
+                r.effectiveDate.isSmallerThanValue(endExclusive),
+          )
+          ..orderBy([(r) => OrderingTerm.desc(r.effectiveDate)]))
+        .get();
+  }
 }

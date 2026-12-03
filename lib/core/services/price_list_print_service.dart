@@ -1,14 +1,18 @@
 import 'dart:typed_data';
 import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/widgets.dart' show BuildContext;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
 import 'package:pos_offline_desktop/core/database/app_database.dart';
 import 'package:pos_offline_desktop/core/services/settings_service.dart';
 import 'package:pos_offline_desktop/core/utils/arabic_reshaper/arabic_reshaper.dart';
+import 'package:pos_offline_desktop/ui/widgets/pdf_preview_dialog.dart';
 
 class PriceListPrintService {
-  static Future<void> printPriceList(List<Product> products) async {
+  static Future<void> printPriceList(
+    List<Product> products, {
+    BuildContext? context,
+  }) async {
     final pdf = pw.Document();
     final fontData = await _loadFontData();
     final font = pw.Font.ttf(fontData);
@@ -98,9 +102,11 @@ class PriceListPrintService {
       ),
     );
 
-    await Printing.layoutPdf(
-      onLayout: (PdfPageFormat format) async => pdf.save(),
-      name: 'price_list_${DateTime.now().millisecondsSinceEpoch}.pdf',
+    await PdfPreviewDialog.presentPdf(
+      context: context != null && context.mounted ? context : null,
+      title: 'قائمة أسعار المنتجات',
+      fileName: 'price_list_${DateTime.now().millisecondsSinceEpoch}.pdf',
+      buildPdf: (_) => pdf.save(),
     );
   }
 

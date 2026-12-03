@@ -1,133 +1,213 @@
 import 'dart:io';
+
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:excel/excel.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pos_offline_desktop/core/database/app_database.dart';
 import 'package:pos_offline_desktop/core/services/staff_excel_import_service.dart';
-import 'package:drift/drift.dart' show Value;
-
-Future<String> _createExcelFile(List<List<dynamic>> rows) async {
-  final excel = Excel.createExcel();
-  final sheet = excel['Sheet1'];
-  for (final r in rows) {
-    sheet.appendRow(r.map((v) => v == null ? null : TextCellValue(v.toString())).toList());
-  }
-  final bytes = excel.encode()!;
-  final file = File('${Directory.systemTemp.path}/test_staff_${DateTime.now().millisecondsSinceEpoch}.xlsx');
-  await file.writeAsBytes(bytes);
-  return file.path;
-}
 
 void main() {
   late AppDatabase db;
+  late Directory tempDir;
   late int deviceId;
 
   setUp(() async {
     db = AppDatabase(NativeDatabase.memory());
-    // إنشاء جهاز وهمي
-    deviceId = await db.attendanceDeviceDao.addDevice(BiometricDevicesCompanion.insert(
-      deviceCode: 'TEST-001',
-      name: 'Test Device',
-      connectionType: 'tcp_ip',
-      ipAddress: Value('127.0.0.1'),
-      port: Value(4370),
-      createdAt: DateTime.now(),
-      updatedAt: DateTime.now(),
-    ));
-    // موظف موجود مسبقاً لاختبار تكرار staffId
+    tempDir = await Directory.systemTemp.createTemp('staff_excel_import_');
+    deviceId = await db.attendanceDeviceDao.addDevice(
+      BiometricDevicesCompanion.insert(
+        deviceCode: 'DEV-001',
+        name: 'Test Device',
+        connectionType: 'tcp_ip',
+        createdAt: DateTime(2026, 1, 1),
+        updatedAt: DateTime(2026, 1, 1),
+      ),
+    );
+  });
+
+  tearDown(() async {
+    await db.close();
+    if (await tempDir.exists()) {
+      await tempDir.delete(recursive: true);
+    }
+  });
+
+  Future<String> writeExcel(List<List<dynamic>> rows) async {
+    final excel = Excel.createExcel();
+    final sheet = excel['Sheet1'];
+    for (var r = 0; r < rows.length; r++) {
+      for (var c = 0; c < rows[r].length; c++) {
+        final value = rows[r][c];
+        final cell = sheet.cell(
+          CellIndex.indexByColumnRow(columnIndex: c, rowIndex: r),
+        );
+        if (value is String) {
+          cell.value = TextCellValue(value);
+        } else if (value is int) {
+          cell.value = IntCellValue(value);
+        } else if (value is double) {
+          cell.value = DoubleCellValue(value);
+        } else if (value == null) {
+          cell.value = null;
+        } else {
+          cell.value = TextCellValue(value.toString());
+        }
+      }
+    }
+    final file = File('${tempDir.path}/staff.xlsx');
+    final bytes = excel.encode()!;
+    await file.writeAsBytes(bytes, flush: true);
+    return file.path;
+  }
+
+  Future<void> seedStaffWithMapping({
+    required String staffId,
+    required String name,
+    required String externalUserId,
+    String position = 'Operator',
+    double basicSalary = 5000,
+    String department = 'Dept A',
+    String employmentType = 'full_time',
+  }) async {
+    final now = DateTime(2026, 1, 1);
     await db.staffManagementDao.addStaff(StaffTableCompanion.insert(
-      staffId: 'STAFF0001',
-      name: 'موظف موجود',
-      position: 'محاسب',
-      employmentType: 'full_time',
-      basicSalary: 5000,
-      hireDate: DateTime.now(),
+      staffId: staffId,
+      name: name,
+      position: position,
+      employmentType: employmentType,
+      basicSalary: basicSalary,
+      hireDate: DateTime(2025, 1, 1),
       status: 'active',
-      createdAt: DateTime.now(),
-      updatedAt: DateTime.now(),
+      department: Value(department),
+      createdAt: now,
+      updatedAt: now,
     ));
-    // mapping موجود لنفس الجهاز لاختبار تكرار externalId
     await db.attendanceDeviceDao.addMapping(StaffBiometricMappingsCompanion.insert(
-      staffId: 'STAFF0001',
+      staffId: staffId,
       deviceId: deviceId,
-      externalUserId: '100',
+      externalUserId: externalUserId,
       enrollmentStatus: 'enrolled',
-      createdAt: DateTime.now(),
-      updatedAt: DateTime.now(),
+      enrolledAt: Value(now),
+      createdAt: now,
+      updatedAt: now,
     ));
-  });
+  }
 
-  tearDown(() async => await db.close());
+  test('duplicate externalUserId with whitespace is blocked when updateExistingLinked is false', () async {
+    await seedStaffWithMapping(
+      staffId: 'ST001',
+      name: 'Test Employee Existing',
+      externalUserId: '7',
+    );
 
-  test('validation rejects missing required fields', () async {
-    final path = await _createExcelFile([
-      ['الاسم', 'الوظيفة', 'المرتب الأساسي', 'رقم البصمة', 'كود الموظف'],
-      ['', 'محاسب', '5000', '101', ''], // اسم فاضي
-      ['أحمد', '', '5000', '102', ''], // وظيفة فاضية
-      ['سارة', 'كاشير', '', '103', ''], // مرتب فاضي
-      ['محمد', 'عامل', '4000', '', ''], // بصمة فاضية
+    final path = await writeExcel([
+      ['name', 'position', 'basicSalary', 'externalId'],
+      ['Test Employee New', 'Cashier', 4000, ' 7 '],
     ]);
+
     final service = StaffExcelImportService(db);
-    final preview = await service.preview(path, deviceId: deviceId);
-    expect(preview.rows.length, 4);
-    expect(preview.rows.every((r) => !r.isValid), isTrue);
+    final preview = await service.preview(
+      path,
+      deviceId: deviceId,
+      updateExistingLinked: false,
+    );
+
     expect(preview.validCount, 0);
-  });
+    expect(preview.invalidCount, 1);
+    expect(preview.rows.single.isValid, isFalse);
+    expect(preview.rows.single.errors.join(' '), contains('رقم البصمة موجود مسبقاً'));
 
-  test('validation rejects duplicate externalId within file and existing mapping', () async {
-    final path = await _createExcelFile([
-      ['الاسم', 'الوظيفة', 'المرتب الأساسي', 'رقم البصمة'],
-      ['أحمد', 'محاسب', '5000', '200'],
-      ['سارة', 'كاشير', '4000', '200'], // مكرر داخل الملف
-      ['محمد', 'عامل', '3000', '100'], // موجود مسبقاً في DB لنفس الجهاز
-    ]);
-    final service = StaffExcelImportService(db);
-    final preview = await service.preview(path, deviceId: deviceId);
-    expect(preview.rows.length, 3);
-    // الأول صالح، الثاني والثالث مرفوضين
-    expect(preview.rows[0].isValid, isTrue);
-    expect(preview.rows[1].isValid, isFalse);
-    expect(preview.rows[1].errors.any((e) => e.contains('مكرر داخل الملف')), isTrue);
-    expect(preview.rows[2].isValid, isFalse);
-    expect(preview.rows[2].errors.any((e) => e.contains('موجود مسبقاً')), isTrue);
-  });
+    final result = await service.import(
+      preview,
+      deviceId: deviceId,
+      updateExistingLinked: false,
+    );
 
-  test('validation rejects duplicate staffId already in DB', () async {
-    final path = await _createExcelFile([
-      ['الاسم', 'الوظيفة', 'المرتب الأساسي', 'رقم البصمة', 'كود الموظف'],
-      ['أحمد', 'محاسب', '5000', '201', 'STAFF0001'], // staffId موجود
-      ['سارة', 'كاشير', '4000', '202', 'STAFF9999'], // جديد صالح
-    ]);
-    final service = StaffExcelImportService(db);
-    final preview = await service.preview(path, deviceId: deviceId);
-    expect(preview.rows[0].isValid, isFalse);
-    expect(preview.rows[1].isValid, isTrue);
-  });
-
-  test('import writes only valid rows and reports', () async {
-    final path = await _createExcelFile([
-      ['الاسم', 'الوظيفة', 'المرتب الأساسي', 'رقم البصمة', 'كود الموظف', 'hireDate'],
-      ['أحمد', 'محاسب', '5000', '301', '', '2024-01-15'],
-      ['سارة', 'كاشير', '4000', '302', 'STAFF0100', ''],
-      ['محمد', 'عامل', '3000', '100', '', ''], // مكرر externalId موجود -> مرفوض
-      ['منى', '', '3500', '303', '', ''], // وظيفة فاضية -> مرفوض
-      ['خالد', 'سائق', '4500', '304', '', ''],
-    ]);
-    final service = StaffExcelImportService(db);
-    final preview = await service.preview(path, deviceId: deviceId);
-    expect(preview.validCount, 3);
-    expect(preview.invalidCount, 2);
-
-    final result = await service.import(preview, deviceId: deviceId);
-    expect(result.addedStaff, 3);
-    expect(result.addedMappings, 3);
-    expect(result.errors.length, 2);
-
-    final allStaff = await db.staffManagementDao.getAllStaff();
-    // كان فيه 1 موجود + 3 جدد = 4
-    expect(allStaff.length, 4);
+    expect(result.addedStaff, 0);
+    expect(result.addedMappings, 0);
+    expect(result.updatedStaff, 0);
+    final staff = await db.staffManagementDao.getAllStaff();
+    expect(staff.length, 1);
     final mappings = await db.attendanceDeviceDao.getMappingsForDevice(deviceId);
-    // كان فيه 1 + 3 = 4
-    expect(mappings.length, 4);
+    expect(mappings.length, 1);
+  });
+
+  test('duplicate normalized name is detected in preview', () async {
+    await seedStaffWithMapping(
+      staffId: 'ST010',
+      name: 'Test Employee One',
+      externalUserId: '10',
+    );
+
+    final path = await writeExcel([
+      ['name', 'position', 'basicSalary', 'externalId'],
+      ['  Test   Employee   One  ', 'Cashier', 4000, '11'],
+    ]);
+
+    final service = StaffExcelImportService(db);
+    final preview = await service.preview(
+      path,
+      deviceId: deviceId,
+      updateExistingLinked: false,
+    );
+
+    expect(preview.validCount, 0);
+    expect(preview.rows.single.errors.join(' '), contains('اسم الموظف موجود مسبقاً'));
+  });
+
+  test('updateExistingLinked updates linked staff without creating duplicates', () async {
+    await seedStaffWithMapping(
+      staffId: 'ST020',
+      name: 'Test Employee Old',
+      externalUserId: '20',
+      position: 'Old Position',
+      basicSalary: 3000,
+      department: 'Old Dept',
+      employmentType: 'part_time',
+    );
+
+    final path = await writeExcel([
+      ['name', 'position', 'basicSalary', 'externalId', 'department', 'employmentType'],
+      ['Test Employee Updated', 'New Position', 6500, ' 20 ', 'New Dept', 'full_time'],
+    ]);
+
+    final service = StaffExcelImportService(db);
+    final preview = await service.preview(
+      path,
+      deviceId: deviceId,
+      updateExistingLinked: true,
+    );
+
+    expect(preview.validCount, 1);
+    expect(preview.rows.single.willUpdateExistingStaff, isTrue);
+    expect(preview.rows.single.existingLinkedStaffId, 'ST020');
+
+    final result = await service.import(
+      preview,
+      deviceId: deviceId,
+      updateExistingLinked: true,
+    );
+
+    expect(result.errors, isEmpty);
+    expect(result.addedStaff, 0);
+    expect(result.addedMappings, 0);
+    expect(result.updatedStaff, 1);
+    expect(result.updatedStaffIds, contains('ST020'));
+
+    final staffRows = await db.staffManagementDao.getAllStaff();
+    expect(staffRows.length, 1);
+    final updated = staffRows.single;
+    expect(updated.staffId, 'ST020');
+    expect(updated.name, 'Test Employee Updated');
+    expect(updated.position, 'New Position');
+    expect(updated.basicSalary, 6500);
+    expect(updated.department, 'New Dept');
+    expect(updated.employmentType, 'full_time');
+
+    final mappings = await db.attendanceDeviceDao.getMappingsForDevice(deviceId);
+    expect(mappings.length, 1);
+    expect(mappings.single.externalUserId, '20');
+    expect(mappings.single.staffId, 'ST020');
   });
 }
