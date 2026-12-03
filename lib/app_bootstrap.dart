@@ -32,6 +32,7 @@ import 'package:pos_offline_desktop/services/secure_license_storage.dart';
 import 'package:pos_offline_desktop/services/license_entitlement.dart';
 import 'package:pos_offline_desktop/core/services/periodic_license_validator.dart';
 import 'package:pos_offline_desktop/services/attendance/attendance_report_service.dart';
+import 'package:pos_offline_desktop/services/attendance/attendance_sync_service.dart';
 import 'package:pos_offline_desktop/services/attendance/local_hr_api_server.dart';
 import 'package:pos_offline_desktop/services/staff/staff_reports_center_service.dart';
 
@@ -39,6 +40,44 @@ import 'package:pos_offline_desktop/screens/license/activation_screen.dart';
 import 'package:pos_offline_desktop/screens/license/activation_success_screen.dart';
 import 'package:pos_offline_desktop/screens/license/license_misconfiguration_screen.dart';
 import 'package:pos_offline_desktop/screens/license/license_info_screen.dart';
+
+/// Starts biometric attendance auto-sync at app startup for flavors with the
+/// staff module. Keeps `attendanceSyncServiceProvider` alive (so DB invalidation
+/// after restore re-arms the 2-minute timer) and triggers an immediate non-blocking
+/// catch-up sync on launch unless [waitForInitialSync] is true.
+Future<void> initializeAttendanceAutoSync(
+  ProviderContainer container, {
+  bool waitForInitialSync = false,
+}) async {
+  if (kIsWeb || !AppFeatures.hasStaffModule) return;
+
+  late AttendanceSyncService syncService;
+  container.listen<AttendanceSyncService>(
+    attendanceSyncServiceProvider,
+    (previous, next) {
+      syncService = next;
+    },
+    fireImmediately: true,
+  );
+
+  final initialSync = syncService
+      .syncAllDevices(triggeredBy: 'app_start')
+      .catchError((Object error, StackTrace stack) {
+        AppLogger.e('Initial attendance auto-sync failed', error, stack);
+        return const SyncResult(
+          fetched: 0,
+          matched: 0,
+          unmatched: 0,
+          duplicate: 0,
+        );
+      });
+
+  if (waitForInitialSync) {
+    await initialSync;
+  } else {
+    unawaited(initialSync);
+  }
+}
 
 /// Shared startup for all flavors. [flavor] wins over `--dart-define=FLAVOR=…`.
 Future<void> bootstrapApp({Flavor? flavor}) async {
@@ -155,6 +194,11 @@ Future<void> bootstrapApp({Flavor? flavor}) async {
       }
     });
   }
+
+  await guard(
+    'AttendanceAutoSync',
+    () => initializeAttendanceAutoSync(container),
+  );
 
   // Multi-device sync (local-first → Supabase): initialize the client once and
   // start the background outbox flush. Guarded so a missing/placeholder

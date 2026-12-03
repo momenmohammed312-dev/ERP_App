@@ -107,6 +107,7 @@ class AttendanceSyncService {
   /// Auto-sync timer
   Timer? _autoSyncTimer;
   bool _isAutoSyncEnabled = false;
+  bool _autoSyncInFlight = false;
 
   AttendanceSyncService(this._deviceDao, this._staffDao, this._engine,
       {AttendanceSource Function(BiometricDevice device)? sourceFactory})
@@ -118,17 +119,33 @@ class AttendanceSyncService {
   /// محرك الحسابات (يُستخدم لمشاركة توليد الغياب مع مسار الاستيراد).
   AttendanceCalculationEngine get engine => _engine;
 
-  /// Starts periodic auto-sync for all active devices
-  void startAutoSync({Duration interval = const Duration(minutes: 5)}) {
+  /// Starts periodic auto-sync for all active devices.
+  /// When [runImmediately] is true, schedules an immediate catch-up sync
+  /// without waiting for the first [interval] tick.
+  void startAutoSync({
+    Duration interval = const Duration(minutes: 5),
+    bool runImmediately = false,
+  }) {
     stopAutoSync();
     _isAutoSyncEnabled = true;
-    _autoSyncTimer = Timer.periodic(interval, (_) async {
-      try {
-        await syncAllDevices(triggeredBy: 'auto_sync');
-      } catch (e) {
-        // Silently ignore auto-sync errors
-      }
+    if (runImmediately) {
+      unawaited(_runAutoSyncTick(triggeredBy: 'app_start'));
+    }
+    _autoSyncTimer = Timer.periodic(interval, (_) {
+      unawaited(_runAutoSyncTick());
     });
+  }
+
+  Future<void> _runAutoSyncTick({String triggeredBy = 'auto_sync'}) async {
+    if (_autoSyncInFlight || !_isAutoSyncEnabled) return;
+    _autoSyncInFlight = true;
+    try {
+      await syncAllDevices(triggeredBy: triggeredBy);
+    } catch (_) {
+      // Silently ignore auto-sync errors
+    } finally {
+      _autoSyncInFlight = false;
+    }
   }
 
   /// Stops the auto-sync timer
