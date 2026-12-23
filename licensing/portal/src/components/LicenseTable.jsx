@@ -11,6 +11,59 @@ function getDaysRemaining(expiryDate) {
   return Math.ceil(diff / 86400_000);
 }
 
+function getRemainingInfo(expiryDate) {
+  if (!expiryDate) {
+    return { isLifetime: true, isExpired: false, days: null, isSubDay: false, label: 'دائم', subText: null };
+  }
+  const exp = new Date(expiryDate);
+  const diffMs = exp - new Date();
+  const days = Math.ceil(diffMs / 86400_000);
+  if (days > 3000) {
+    return { isLifetime: true, isExpired: false, days, isSubDay: false, label: 'دائم', subText: null };
+  }
+  if (diffMs <= 0) {
+    const absMs = Math.abs(diffMs);
+    if (absMs < 86400_000) {
+      const mins = Math.max(1, Math.floor(absMs / 60_000));
+      return {
+        isLifetime: false,
+        isExpired: true,
+        days: 0,
+        isSubDay: true,
+        label: `منتهي (${mins} د)`,
+        subText: exp.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }),
+      };
+    }
+    return {
+      isLifetime: false,
+      isExpired: true,
+      days,
+      isSubDay: false,
+      label: `منتهي (${Math.abs(days)} ي)`,
+      subText: exp.toLocaleDateString('ar-EG'),
+    };
+  }
+  if (diffMs < 86400_000) {
+    const mins = Math.floor(diffMs / 60_000);
+    return {
+      isLifetime: false,
+      isExpired: false,
+      days: 1,
+      isSubDay: true,
+      label: mins < 1 ? 'متبقي < 1 د' : `متبقي ${mins} د`,
+      subText: exp.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }),
+    };
+  }
+  return {
+    isLifetime: false,
+    isExpired: false,
+    days,
+    isSubDay: false,
+    label: `متبقي ${days} يوم`,
+    subText: exp.toLocaleDateString('ar-EG'),
+  };
+}
+
 function formatLastSeen(iso) {
   if (!iso) return 'لم يتصل بعد';
   const diffMs = Date.now() - new Date(iso).getTime();
@@ -160,9 +213,10 @@ export default function LicenseTable({
               </tr>
             ) : (
               filteredLicenses.map((lic) => {
-                const days = getDaysRemaining(lic.expires_at);
-                const isLifetime = days === null || days > 3000;
-                const isExpired = !isLifetime && days <= 0;
+                const remaining = getRemainingInfo(lic.expires_at);
+                const days = remaining.days;
+                const isLifetime = remaining.isLifetime;
+                const isExpired = remaining.isExpired;
                 const isSuspended = lic.status !== 'active';
                 const isOffline = lic.license_mode === 'offline_file';
                 const flavorObj = APP_FLAVORS.find((f) => f.id === lic.flavor);
@@ -172,7 +226,7 @@ export default function LicenseTable({
                   ? 'text-purple-700 bg-purple-50 border-purple-200'
                   : isExpired
                     ? 'text-rose-700 bg-rose-50 border-rose-200'
-                    : days <= 7
+                    : remaining.isSubDay || days <= 7
                       ? 'text-rose-700 bg-rose-50 border-rose-200'
                       : days <= 30
                         ? 'text-amber-800 bg-amber-50 border-amber-200'
@@ -240,17 +294,15 @@ export default function LicenseTable({
                       <div className="mt-1">
                         <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border ${daysBadgeClass}`}>
                           {isLifetime ? (
-                            <><Sparkles className="w-2.5 h-2.5" /> دائم</>
-                          ) : isExpired ? (
-                            <><Clock className="w-2.5 h-2.5" /> منتهي ({Math.abs(days)} ي)</>
+                            <><Sparkles className="w-2.5 h-2.5" /> {remaining.label}</>
                           ) : (
-                            <><Clock className="w-2.5 h-2.5" /> متبقي {days} يوم</>
+                            <><Clock className="w-2.5 h-2.5" /> {remaining.label}</>
                           )}
                         </span>
                       </div>
-                      {lic.expires_at && !isLifetime && (
+                      {remaining.subText && !isLifetime && (
                         <div className="text-[10px] text-slate-400 font-mono mt-0.5">
-                          {new Date(lic.expires_at).toLocaleDateString('ar-EG')}
+                          {remaining.subText}
                         </div>
                       )}
                     </td>

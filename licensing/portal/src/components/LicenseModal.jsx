@@ -24,9 +24,11 @@ export default function LicenseModal({ isOpen, onClose, onSave, editingLicense, 
   });
 
   const [errors, setErrors] = useState({});
+  const [quickMinutes, setQuickMinutes] = useState(null);
 
   useEffect(() => {
     if (!isOpen) return;
+    setQuickMinutes(null);
     if (editingLicense) {
       setFormData({
         customer_name: editingLicense.customer_name || '',
@@ -77,6 +79,7 @@ export default function LicenseModal({ isOpen, onClose, onSave, editingLicense, 
   const handlePlanChange = (planId) => {
     const selectedPlan = LICENSE_PLANS.find((p) => p.id === planId);
     if (!selectedPlan) return;
+    setQuickMinutes(null);
 
     const newExpiry = new Date();
     newExpiry.setDate(newExpiry.getDate() + selectedPlan.days);
@@ -110,7 +113,7 @@ export default function LicenseModal({ isOpen, onClose, onSave, editingLicense, 
     const newErrors = {};
     if (!formData.customer_name.trim()) newErrors.customer_name = 'اسم العميل مطلوب';
     if (!formData.license_key.trim()) newErrors.license_key = 'مفتاح الترخيص مطلوب';
-    if (formData.plan !== 'lifetime' && !formData.expires_at) {
+    if (formData.plan !== 'lifetime' && !formData.expires_at && quickMinutes === null) {
       newErrors.expires_at = 'تاريخ الانتهاء مطلوب';
     }
     if (formData.features.length === 0) {
@@ -124,7 +127,11 @@ export default function LicenseModal({ isOpen, onClose, onSave, editingLicense, 
 
     onSave({
       ...formData,
-      expires_at: formData.expires_at ? new Date(formData.expires_at + 'T23:59:59.000Z').toISOString() : null,
+      expires_at: quickMinutes
+        ? new Date(Date.now() + quickMinutes * 60_000).toISOString()
+        : formData.expires_at
+          ? new Date(formData.expires_at + 'T23:59:59.000Z').toISOString()
+          : null,
       lease_days:
         formData.license_mode === 'offline_file'
           ? null
@@ -258,13 +265,50 @@ export default function LicenseModal({ isOpen, onClose, onSave, editingLicense, 
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-600 mb-1">تاريخ الانتهاء {formData.plan === 'lifetime' ? '(اختياري)' : '*'}</label>
-                <input
-                  type="date"
-                  value={formData.expires_at}
-                  onChange={(e) => setFormData({ ...formData, expires_at: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 focus:outline-none focus:border-blue-500"
-                />
+                <div className="flex items-center justify-between gap-1 mb-1">
+                  <label className="font-semibold text-slate-600">
+                    تاريخ الانتهاء {formData.plan === 'lifetime' ? '(اختياري)' : '*'}
+                  </label>
+                  {quickMinutes === null ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQuickMinutes(3);
+                        setFormData((prev) => ({
+                          ...prev,
+                          plan: prev.plan === 'lifetime' ? 'trial' : prev.plan,
+                        }));
+                        setErrors((prev) => ({ ...prev, expires_at: undefined }));
+                      }}
+                      className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 transition-colors whitespace-nowrap"
+                    >
+                      +3 دقائق (اختبار)
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setQuickMinutes(null)}
+                      className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 transition-colors whitespace-nowrap"
+                    >
+                      إلغاء الاختبار
+                    </button>
+                  )}
+                </div>
+                {quickMinutes !== null ? (
+                  <div className="w-full px-3 py-2 rounded-xl bg-amber-50/80 border border-amber-200 text-amber-900 font-bold text-[11px]">
+                    ينتهي بعد {quickMinutes} دقائق من لحظة الإصدار
+                  </div>
+                ) : (
+                  <input
+                    type="date"
+                    value={formData.expires_at}
+                    onChange={(e) => {
+                      setQuickMinutes(null);
+                      setFormData({ ...formData, expires_at: e.target.value });
+                    }}
+                    className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 focus:outline-none focus:border-blue-500"
+                  />
+                )}
                 {errors.expires_at && <span className="text-[11px] text-rose-600">{errors.expires_at}</span>}
               </div>
 
