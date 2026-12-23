@@ -508,39 +508,87 @@ class LicenseManager {
               : null;
         }
 
-        // Clock-rollback protection: compare against the last time reported by
-        // the SERVER (not the local clock), so a wrong-but-later-fixed clock can
-        // never leave the customer locked out permanently.
+        // Clock-rollback protection: compare against both the last time
+        // reported by the server AND the monotonic high-water mark observed
+        // offline (`max_observed_utc`), so rolling the Windows clock back
+        // after days of offline use cannot un-expire a finite license (BUG-053).
+        final now = LicenseManager.nowProvider();
+        final nowUtc = now.toUtc();
         final serverTime = DateTime.tryParse(
           '${data.licenseJson?['server_time'] ?? ''}',
-        );
-        if (serverTime != null &&
-            LicenseManager.nowProvider().toUtc().isBefore(
-              serverTime.toUtc().subtract(const Duration(days: 1)),
-            )) {
-          AppLogger.w('System clock is behind the last server time — rejecting');
+        )?.toUtc();
+        final storedMaxObserved = DateTime.tryParse(
+          '${data.licenseJson?['max_observed_utc'] ?? ''}',
+        )?.toUtc();
+        var maxObserved =
+            storedMaxObserved ?? serverTime ?? leaseLicense.issueDate.toUtc();
+        if (serverTime != null && serverTime.isAfter(maxObserved)) {
+          maxObserved = serverTime;
+        }
+
+        if (nowUtc.isBefore(maxObserved.subtract(const Duration(days: 1)))) {
+          AppLogger.w(
+            'System clock is behind last trusted/observed time — rejecting',
+          );
           return LicenseConfig.isPermanentFreeVersion
               ? await _readFreeOrTrialLicense(data)
               : null;
         }
 
-        await _updateSessionTracking(data);
+        // Advance `max_observed_utc` only for normal forward steps (>= 1 min
+        // and < 24h) so a wild CMOS jump to a future year cannot poison it.
+        Map<String, dynamic>? updatedLicenseJson;
+        final forwardDeltaMs = nowUtc.difference(maxObserved).inMilliseconds;
+        if (forwardDeltaMs >= 60000 && forwardDeltaMs < 86400000) {
+          maxObserved = nowUtc;
+          updatedLicenseJson = Map<String, dynamic>.from(data.licenseJson!)
+            ..['max_observed_utc'] = maxObserved.toIso8601String();
+        }
+
+        final trackedSessionMs = await _updateSessionTracking(
+          data,
+          updatedLicenseJson: updatedLicenseJson,
+        );
+
+        // Enforce expiry against both the monotonic high-water mark and
+        // accumulated active session time for finite-duration licenses.
+        final totalTerm = leaseLicense.expiryDate.difference(
+          leaseLicense.issueDate,
+        );
+        final isFiniteLicense =
+            totalTerm.inDays < LicenseConfig.permanentFreeThresholdDays;
+        final expiredByClockMark =
+            isFiniteLicense &&
+            maxObserved.isAfter(leaseLicense.expiryDate.toUtc());
+        final expiredBySession =
+            isFiniteLicense &&
+            totalTerm.inMilliseconds > 0 &&
+            trackedSessionMs >= totalTerm.inMilliseconds;
+
+        final effectiveExpiry =
+            (expiredByClockMark || expiredBySession) && !leaseLicense.isExpired
+            ? now.subtract(const Duration(seconds: 1))
+            : leaseLicense.expiryDate;
+
         final storedMode = data.licenseJson?['license_mode'] as String?;
-        if (storedMode == 'offline_file' &&
-            leaseLicense.licenseMode != 'offline_file') {
+        final effectiveMode = storedMode == 'offline_file'
+            ? 'offline_file'
+            : leaseLicense.licenseMode;
+        if (effectiveExpiry != leaseLicense.expiryDate ||
+            effectiveMode != leaseLicense.licenseMode) {
           return License(
             licenseKey: leaseLicense.licenseKey,
             deviceFingerprint: leaseLicense.deviceFingerprint,
             type: leaseLicense.type,
             issueDate: leaseLicense.issueDate,
-            expiryDate: leaseLicense.expiryDate,
+            expiryDate: effectiveExpiry,
             features: leaseLicense.features,
             maxUsers: leaseLicense.maxUsers,
             companyName: leaseLicense.companyName,
             contactEmail: leaseLicense.contactEmail,
             signature: leaseLicense.signature,
             hardwareId: leaseLicense.hardwareId,
-            licenseMode: 'offline_file',
+            licenseMode: effectiveMode,
           );
         }
         return leaseLicense;
@@ -986,6 +1034,10 @@ class LicenseManager {
     final hardwareId = await HardwareIdService.getHardwareId();
     final components = await HardwareIdService.getHardwareComponents();
     final now = LicenseManager.nowProvider();
+    final effectiveServerTime = serverTime ?? now.toUtc().toIso8601String();
+    final prevToken = existing?.licenseJson?['lease_token'] as String?;
+    final prevKey = existing?.licenseJson?['license_key'] as String?;
+    final isNewOrRenewed = prevToken != token || prevKey != license.licenseKey;
 
     final saved = await SecureLicenseStorage.write(
       SecureLicenseData(
@@ -995,10 +1047,13 @@ class LicenseManager {
           'lease_token': token,
           'license_key': license.licenseKey,
           'license_mode': effectiveMode,
-          'server_time': serverTime ?? now.toUtc().toIso8601String(),
+          'server_time': effectiveServerTime,
+          'max_observed_utc': effectiveServerTime,
         },
         lastCheckTime: now,
-        sessionElapsedMs: existing?.sessionElapsedMs ?? 0,
+        sessionElapsedMs: isNewOrRenewed
+            ? 0
+            : (existing?.sessionElapsedMs ?? 0),
         installCount: (existing?.installCount ?? 0) + 1,
         appVersion: existing?.appVersion ?? _currentAppVersion,
         lastHardwareComponents: components.toJson(),
@@ -1171,18 +1226,31 @@ class LicenseManager {
   }
 
   /// Update session elapsed time tracking and return the resulting total ms.
-  Future<int> _updateSessionTracking(SecureLicenseData current) async {
+  Future<int> _updateSessionTracking(
+    SecureLicenseData current, {
+    Map<String, dynamic>? updatedLicenseJson,
+  }) async {
     final now = LicenseManager.nowProvider();
     final elapsed = now.difference(current.lastCheckTime).inMilliseconds;
 
     // Small backward drift (e.g. DST / minor clock adjustment <= 24h):
     // keep existing checkpoint and elapsed time untouched.
     if (elapsed < 0 && elapsed >= -86400000) {
+      if (updatedLicenseJson != null) {
+        await SecureLicenseStorage.write(
+          current.copyWith(licenseJson: updatedLicenseJson),
+        );
+      }
       return current.sessionElapsedMs;
     }
 
     // Only write to disk if at least 1 minute elapsed to avoid thrashing I/O on every feature check.
     if (elapsed >= 0 && elapsed < 60000) {
+      if (updatedLicenseJson != null) {
+        await SecureLicenseStorage.write(
+          current.copyWith(licenseJson: updatedLicenseJson),
+        );
+      }
       return current.sessionElapsedMs;
     }
 
@@ -1196,6 +1264,7 @@ class LicenseManager {
     final updated = current.copyWith(
       lastCheckTime: now,
       sessionElapsedMs: adjustedElapsed,
+      licenseJson: updatedLicenseJson ?? current.licenseJson,
     );
 
     await SecureLicenseStorage.write(updated);

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Sidebar from './components/Sidebar';
 import Header from './components/Header';
 import StatsGrid from './components/StatsGrid';
@@ -13,15 +13,30 @@ import DevicesModal from './components/DevicesModal';
 import OfflineExportModal from './components/OfflineExportModal';
 import ConfigModal from './components/ConfigModal';
 import LoginScreen from './components/LoginScreen';
+import SplashScreen from './components/SplashScreen';
+import {
+  StatsGridSkeleton,
+  LicenseTableSkeleton,
+  OverviewSkeleton,
+  TablePageSkeleton,
+  AuditLogsSkeleton,
+  ModulesCatalogSkeleton,
+} from './components/Skeletons';
 import Toast from './components/Toast';
 import { api } from './services/api';
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export default function App() {
   const [config, setConfig] = useState(() => api.loadConfig());
   const [session, setSession] = useState(null);
   const [authReady, setAuthReady] = useState(!api.isSupabaseMode);
+  const [showSplash, setShowSplash] = useState(true);
+  const [splashExiting, setSplashExiting] = useState(false);
 
   const [currentTab, setCurrentTab] = useState('licenses');
+  const [tabLoading, setTabLoading] = useState(false);
+  const tabTimerRef = useRef(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   const [licenses, setLicenses] = useState([]);
@@ -29,6 +44,7 @@ export default function App() {
   const [auditLogs, setAuditLogs] = useState([]);
   const [trials, setTrials] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [initialLoading, setInitialLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
 
   // Modals state
@@ -51,25 +67,37 @@ export default function App() {
     setTimeout(() => setToast(null), 3500);
   }, []);
 
-  // Auth lifecycle for Supabase mode
+  // Auth lifecycle + branded splash screen
   useEffect(() => {
-    if (!api.isSupabaseMode) {
-      setAuthReady(true);
-      setSession(null);
-      return undefined;
-    }
-
     let active = true;
-    api.getSession()
-      .then((s) => {
-        if (active) setSession(s);
-      })
-      .catch(() => {
-        if (active) setSession(null);
-      })
-      .finally(() => {
-        if (active) setAuthReady(true);
-      });
+    const minSplash = wait(950);
+
+    const resolveAuth = api.isSupabaseMode
+      ? api.getSession()
+          .then((s) => {
+            if (active) setSession(s);
+          })
+          .catch(() => {
+            if (active) setSession(null);
+          })
+      : Promise.resolve().then(() => {
+          if (active) setSession(null);
+        });
+
+    Promise.all([resolveAuth, minSplash]).finally(() => {
+      if (!active) return;
+      setAuthReady(true);
+      setSplashExiting(true);
+      setTimeout(() => {
+        if (active) setShowSplash(false);
+      }, 280);
+    });
+
+    if (!api.isSupabaseMode) {
+      return () => {
+        active = false;
+      };
+    }
 
     const { data } = api.onAuthStateChange((_event, nextSession) => {
       if (active) setSession(nextSession);
@@ -81,15 +109,36 @@ export default function App() {
     };
   }, [config.mode]);
 
+  useEffect(() => () => {
+    if (tabTimerRef.current) clearTimeout(tabTimerRef.current);
+  }, []);
+
+  const handleTabChange = useCallback((tab) => {
+    if (tab === 'settings') {
+      setIsConfigModalOpen(true);
+      return;
+    }
+    if (tab === currentTab) return;
+    setCurrentTab(tab);
+    setTabLoading(true);
+    if (tabTimerRef.current) clearTimeout(tabTimerRef.current);
+    tabTimerRef.current = setTimeout(() => {
+      setTabLoading(false);
+    }, 280);
+  }, [currentTab]);
+
   const fetchAllData = useCallback(async () => {
     if (api.isSupabaseMode && !session) return;
     setLoading(true);
     try {
-      const [lics, devs, logs, trls] = await Promise.all([
-        api.getLicenses(),
-        api.getAllDevices().catch(() => []),
-        api.getAuditLogs(100).catch(() => []),
-        api.getTrialInstallations().catch(() => []),
+      const [[lics, devs, logs, trls]] = await Promise.all([
+        Promise.all([
+          api.getLicenses(),
+          api.getAllDevices().catch(() => []),
+          api.getAuditLogs(100).catch(() => []),
+          api.getTrialInstallations().catch(() => []),
+        ]),
+        wait(650),
       ]);
       setLicenses(lics);
       setAllDevices(devs);
@@ -100,6 +149,7 @@ export default function App() {
       showToast('تعذر جلب البيانات: ' + (err.message || 'خطأ في الاتصال'), 'error');
     } finally {
       setLoading(false);
+      setInitialLoading(false);
     }
   }, [session, showToast]);
 
@@ -116,6 +166,7 @@ export default function App() {
     setAllDevices([]);
     setAuditLogs([]);
     setTrials([]);
+    setInitialLoading(true);
   };
 
   const handleCreateOrUpdate = async (formData) => {
@@ -197,32 +248,29 @@ export default function App() {
     setIsLicenseModalOpen(true);
   };
 
-  // Auth gate
+  // Auth gate + splash overlay
   if (!authReady) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] font-['Cairo',sans-serif] text-xs font-bold text-slate-500">
-        جاري التحقق من جلسة الدخول...
-      </div>
-    );
+    return <SplashScreen exiting={false} />;
   }
 
   if (api.isSupabaseMode && !session) {
-    return <LoginScreen onAuthenticated={(s) => setSession(s)} />;
+    return (
+      <>
+        <LoginScreen onAuthenticated={(s) => setSession(s)} />
+        {showSplash && <SplashScreen exiting={splashExiting} />}
+      </>
+    );
   }
 
   const totalDevices = licenses.reduce((sum, l) => sum + (l.bound_devices_count || 0), 0);
+  const showContainerSkeleton = initialLoading || loading || tabLoading;
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-slate-900 font-['Cairo',sans-serif] flex">
+      {showSplash && <SplashScreen exiting={splashExiting} />}
       <Sidebar
         currentTab={currentTab}
-        setCurrentTab={(tab) => {
-          if (tab === 'settings') {
-            setIsConfigModalOpen(true);
-          } else {
-            setCurrentTab(tab);
-          }
-        }}
+        setCurrentTab={handleTabChange}
         isOpen={isSidebarOpen}
         setIsOpen={setIsSidebarOpen}
         licenseCount={licenses.length}
@@ -252,71 +300,109 @@ export default function App() {
 
         <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
           {currentTab === 'licenses' && (
-            <div className="space-y-6">
-              <StatsGrid licenses={licenses} />
-              <LicenseTable
-                licenses={licenses}
-                onEdit={(lic) => {
-                  setEditingLicense(lic);
-                  setTrialPrefill(null);
-                  setIsLicenseModalOpen(true);
-                }}
-                onManageDevices={(lic) => {
-                  setSelectedLicenseForDevices(lic);
-                  setIsDevicesModalOpen(true);
-                }}
-                onToggleStatus={handleToggleStatus}
-                onDelete={handleDelete}
-                onExtend={handleExtend}
-                onExportOffline={(lic) => {
-                  setSelectedLicenseForExport(lic);
-                  setIsOfflineExportOpen(true);
-                }}
-                onCopyKey={(key) => showToast(`تم نسخ المفتاح: ${key}`)}
-                searchQuery={searchQuery}
-                setSearchQuery={setSearchQuery}
-              />
-            </div>
+            showContainerSkeleton ? (
+              <div className="space-y-6">
+                <StatsGridSkeleton />
+                <LicenseTableSkeleton />
+              </div>
+            ) : (
+              <div className="space-y-6 animate-card-reveal">
+                <StatsGrid licenses={licenses} />
+                <LicenseTable
+                  licenses={licenses}
+                  onEdit={(lic) => {
+                    setEditingLicense(lic);
+                    setTrialPrefill(null);
+                    setIsLicenseModalOpen(true);
+                  }}
+                  onManageDevices={(lic) => {
+                    setSelectedLicenseForDevices(lic);
+                    setIsDevicesModalOpen(true);
+                  }}
+                  onToggleStatus={handleToggleStatus}
+                  onDelete={handleDelete}
+                  onExtend={handleExtend}
+                  onExportOffline={(lic) => {
+                    setSelectedLicenseForExport(lic);
+                    setIsOfflineExportOpen(true);
+                  }}
+                  onCopyKey={(key) => showToast(`تم نسخ المفتاح: ${key}`)}
+                  searchQuery={searchQuery}
+                  setSearchQuery={setSearchQuery}
+                />
+              </div>
+            )
           )}
 
           {currentTab === 'trials' && (
-            <TrialsView
-              trials={trials}
-              loading={loading}
-              onConvertTrial={handleConvertTrial}
-            />
+            showContainerSkeleton ? (
+              <TablePageSkeleton rows={5} />
+            ) : (
+              <div className="animate-card-reveal">
+                <TrialsView
+                  trials={trials}
+                  loading={false}
+                  onConvertTrial={handleConvertTrial}
+                />
+              </div>
+            )
           )}
 
           {currentTab === 'overview' && (
-            <div className="space-y-6">
-              <StatsGrid licenses={licenses} />
-              <OverviewView
-                licenses={licenses}
-                events={auditLogs}
-                onOpenCreate={() => {
-                  setEditingLicense(null);
-                  setTrialPrefill(null);
-                  setIsLicenseModalOpen(true);
-                }}
-                onGoToLicenses={() => setCurrentTab('licenses')}
-              />
-            </div>
+            showContainerSkeleton ? (
+              <div className="space-y-6">
+                <StatsGridSkeleton />
+                <OverviewSkeleton />
+              </div>
+            ) : (
+              <div className="space-y-6 animate-card-reveal">
+                <StatsGrid licenses={licenses} />
+                <OverviewView
+                  licenses={licenses}
+                  events={auditLogs}
+                  onOpenCreate={() => {
+                    setEditingLicense(null);
+                    setTrialPrefill(null);
+                    setIsLicenseModalOpen(true);
+                  }}
+                  onGoToLicenses={() => handleTabChange('licenses')}
+                />
+              </div>
+            )
           )}
 
           {currentTab === 'devices' && (
-            <ConnectedDevicesView
-              devices={allDevices}
-              loading={loading}
-              onUnbindDevice={handleUnbindFromView}
-            />
+            showContainerSkeleton ? (
+              <TablePageSkeleton rows={5} />
+            ) : (
+              <div className="animate-card-reveal">
+                <ConnectedDevicesView
+                  devices={allDevices}
+                  loading={false}
+                  onUnbindDevice={handleUnbindFromView}
+                />
+              </div>
+            )
           )}
 
           {currentTab === 'modules' && (
-            <ModulesCatalogView licenses={licenses} />
+            showContainerSkeleton ? (
+              <ModulesCatalogSkeleton />
+            ) : (
+              <div className="animate-card-reveal">
+                <ModulesCatalogView licenses={licenses} />
+              </div>
+            )
           )}
 
           {currentTab === 'audit' && (
-            <AuditLogsView events={auditLogs} loading={loading} />
+            showContainerSkeleton ? (
+              <AuditLogsSkeleton />
+            ) : (
+              <div className="animate-card-reveal">
+                <AuditLogsView events={auditLogs} loading={false} />
+              </div>
+            )
           )}
         </main>
       </div>

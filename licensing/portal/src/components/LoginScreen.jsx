@@ -33,12 +33,15 @@ export default function LoginScreen({ onAuthenticated }) {
       className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-4 font-['Cairo',sans-serif]"
     >
       <div className="w-full max-w-md bg-white border border-slate-200 rounded-3xl shadow-xl shadow-slate-200/50 overflow-hidden">
-        {/* Top Accent Banner */}
-        <div className="bg-slate-900 px-8 py-8 text-center relative overflow-hidden">
-          <div className="flex items-center justify-center gap-3 mb-4">
-            <div className="w-14 h-14 rounded-2xl overflow-hidden border border-white/15 bg-white/10 shadow-lg flex items-center justify-center">
+        {/* Top Accent Banner — Light White & Blue Identity */}
+        <div className="bg-gradient-to-b from-[#EFF6FF] via-[#F8FBFF] to-white border-b border-slate-100 px-8 py-8 text-center relative overflow-hidden">
+          <div className="pointer-events-none absolute -top-12 -right-12 w-36 h-36 rounded-full bg-blue-400/10 blur-2xl" />
+          <div className="pointer-events-none absolute -bottom-12 -left-12 w-36 h-36 rounded-full bg-sky-300/15 blur-2xl" />
+
+          <div className="relative flex items-center justify-center gap-3 mb-4">
+            <div className="w-14 h-14 rounded-2xl overflow-hidden border border-sky-200/80 bg-white shadow-sm shadow-blue-500/10 flex items-center justify-center">
               <img
-                src="/madar_logo.png"
+                src="/madar_logo_light.png"
                 alt="شعار مدار ERP"
                 className="w-full h-full object-cover"
                 onError={(e) => {
@@ -46,8 +49,8 @@ export default function LoginScreen({ onAuthenticated }) {
                 }}
               />
             </div>
-            <span className="text-slate-500 text-lg font-light select-none">×</span>
-            <div className="w-14 h-14 rounded-2xl overflow-hidden border border-white/15 bg-[#0A0A0A] shadow-lg flex items-center justify-center">
+            <span className="text-slate-300 text-lg font-light select-none">×</span>
+            <div className="w-14 h-14 rounded-2xl overflow-hidden border border-slate-200 bg-[#0A0A0A] shadow-sm flex items-center justify-center">
               <img
                 src="/mo2_logo.svg"
                 alt="MO2 Development"
@@ -55,13 +58,13 @@ export default function LoginScreen({ onAuthenticated }) {
               />
             </div>
           </div>
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 mb-2 rounded-full bg-white/10 border border-white/15 text-[10px] font-bold tracking-wide text-[#D4B268]" dir="ltr">
+          <div className="relative inline-flex items-center gap-1.5 px-2.5 py-0.5 mb-2 rounded-full bg-blue-50 border border-blue-200/80 text-[10px] font-bold tracking-wide text-blue-700" dir="ltr">
             <span>MO2 Development</span>
           </div>
-          <h1 className="text-xl font-extrabold text-white tracking-tight">
+          <h1 className="relative text-xl font-extrabold text-slate-900 tracking-tight">
             مِدار ERP — بوابة التراخيص السحابية
           </h1>
-          <p className="text-xs text-slate-300 mt-1.5">
+          <p className="relative text-xs text-slate-500 mt-1.5">
             تسجيل دخول خاص بإدارة النظام والمبيعات فقط
           </p>
         </div>

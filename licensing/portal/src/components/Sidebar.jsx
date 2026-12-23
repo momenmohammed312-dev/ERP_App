@@ -81,9 +81,9 @@ export default function Sidebar({
         <div>
           <div className="h-20 px-6 flex items-center justify-between border-b border-slate-100">
             <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-xl overflow-hidden shadow-xs shrink-0 border border-slate-200/80">
+              <div className="w-11 h-11 rounded-xl overflow-hidden shadow-xs shrink-0 border border-sky-200/80 bg-sky-50/40">
                 <img
-                  src="/madar_logo.png"
+                  src="/madar_logo_light.png"
                   alt="شعار مدار ERP"
                   className="w-full h-full object-cover"
                   onError={(e) => {
