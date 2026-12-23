@@ -47,7 +47,7 @@ export default function LoginScreen({ onAuthenticated }) {
               />
             </div>
             <span className="text-slate-500 text-lg font-light select-none">×</span>
-            <div className="w-14 h-14 rounded-2xl overflow-hidden border border-white/15 bg-black shadow-lg flex items-center justify-center">
+            <div className="w-14 h-14 rounded-2xl overflow-hidden border border-white/15 bg-[#0A0A0A] shadow-lg flex items-center justify-center">
               <img
                 src="/mo2_logo.svg"
                 alt="MO2 Development"
@@ -55,7 +55,7 @@ export default function LoginScreen({ onAuthenticated }) {
               />
             </div>
           </div>
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 mb-2 rounded-full bg-white/10 border border-white/15 text-[10px] font-bold tracking-wide text-orange-300" dir="ltr">
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 mb-2 rounded-full bg-white/10 border border-white/15 text-[10px] font-bold tracking-wide text-[#D4B268]" dir="ltr">
             <span>MO2 Development</span>
           </div>
           <h1 className="text-xl font-extrabold text-white tracking-tight">
