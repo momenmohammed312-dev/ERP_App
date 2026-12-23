@@ -144,6 +144,33 @@ serve(async (req) => {
     }
 
     const now = new Date();
+    // Stamp activated_at and start the countdown atomically on first activation
+    if (!license.activated_at) {
+      const computedExpiresAt = !license.expires_at && Number(license.duration_minutes) > 0
+        ? new Date(now.getTime() + Number(license.duration_minutes) * 60_000).toISOString()
+        : license.expires_at;
+      const { data: stamped } = await supabase
+        .from('licenses')
+        .update({
+          activated_at: now.toISOString(),
+          ...(computedExpiresAt && !license.expires_at ? { expires_at: computedExpiresAt } : {}),
+        })
+        .eq('id', license.id)
+        .is('activated_at', null)
+        .select('*')
+        .maybeSingle();
+      if (stamped) {
+        Object.assign(license, stamped);
+      } else {
+        const { data: refreshed } = await supabase
+          .from('licenses')
+          .select('*')
+          .eq('id', license.id)
+          .single();
+        if (refreshed) Object.assign(license, refreshed);
+      }
+    }
+
     if (license.expires_at && new Date(license.expires_at) < now) {
       await logEvent(supabase, license.id, null, 'reject', {
         reason: 'license_expired',
@@ -292,6 +319,7 @@ serve(async (req) => {
       lease_token: jwt,
       expires_at: leaseExpiry.toISOString(),
       license_expires_at: license.expires_at,
+      activated_at: license.activated_at,
       days_remaining: daysRemaining,
       server_time: now.toISOString(),
     });

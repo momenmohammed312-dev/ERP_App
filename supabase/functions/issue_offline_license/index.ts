@@ -89,6 +89,33 @@ serve(async (req) => {
     }
 
     const now = new Date();
+    // Stamp activated_at and start the countdown atomically if not yet started
+    if (!license.activated_at) {
+      const computedExpiresAt = !license.expires_at && Number(license.duration_minutes) > 0
+        ? new Date(now.getTime() + Number(license.duration_minutes) * 60_000).toISOString()
+        : license.expires_at;
+      const { data: stamped } = await supabase
+        .from('licenses')
+        .update({
+          activated_at: now.toISOString(),
+          ...(computedExpiresAt && !license.expires_at ? { expires_at: computedExpiresAt } : {}),
+        })
+        .eq('id', license.id)
+        .is('activated_at', null)
+        .select('*')
+        .maybeSingle();
+      if (stamped) {
+        Object.assign(license, stamped);
+      } else {
+        const { data: refreshed } = await supabase
+          .from('licenses')
+          .select('*')
+          .eq('id', license.id)
+          .single();
+        if (refreshed) Object.assign(license, refreshed);
+      }
+    }
+
     const { data: devices } = await supabase
       .from('devices')
       .select('*')

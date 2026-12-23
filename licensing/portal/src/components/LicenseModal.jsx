@@ -25,11 +25,27 @@ export default function LicenseModal({ isOpen, onClose, onSave, editingLicense, 
 
   const [errors, setErrors] = useState({});
   const [quickMinutes, setQuickMinutes] = useState(null);
+  const [expiryMode, setExpiryMode] = useState('on_activation');
+  const [durationDays, setDurationDays] = useState(365);
 
   useEffect(() => {
     if (!isOpen) return;
-    setQuickMinutes(null);
     if (editingLicense) {
+      const hasFixedExpiry = Boolean(editingLicense.expires_at);
+      const mins = Number(editingLicense.duration_minutes) || 0;
+      if (!hasFixedExpiry && mins > 0 && mins < 1440) {
+        setQuickMinutes(mins);
+        setExpiryMode('on_activation');
+        setDurationDays(1);
+      } else if (!hasFixedExpiry && mins >= 1440) {
+        setQuickMinutes(null);
+        setExpiryMode('on_activation');
+        setDurationDays(Math.max(1, Math.round(mins / 1440)));
+      } else {
+        setQuickMinutes(null);
+        setExpiryMode(hasFixedExpiry ? 'fixed_date' : 'on_activation');
+        setDurationDays(365);
+      }
       setFormData({
         customer_name: editingLicense.customer_name || '',
         phone: editingLicense.phone || '',
@@ -49,6 +65,9 @@ export default function LicenseModal({ isOpen, onClose, onSave, editingLicense, 
         notes: editingLicense.notes || '',
       });
     } else {
+      setQuickMinutes(null);
+      setExpiryMode('on_activation');
+      setDurationDays(365);
       const defaultExpiry = new Date();
       defaultExpiry.setDate(defaultExpiry.getDate() + 365);
 
@@ -80,6 +99,10 @@ export default function LicenseModal({ isOpen, onClose, onSave, editingLicense, 
     const selectedPlan = LICENSE_PLANS.find((p) => p.id === planId);
     if (!selectedPlan) return;
     setQuickMinutes(null);
+    if (planId !== 'lifetime') {
+      setDurationDays(selectedPlan.days);
+      setExpiryMode('on_activation');
+    }
 
     const newExpiry = new Date();
     newExpiry.setDate(newExpiry.getDate() + selectedPlan.days);
@@ -113,8 +136,21 @@ export default function LicenseModal({ isOpen, onClose, onSave, editingLicense, 
     const newErrors = {};
     if (!formData.customer_name.trim()) newErrors.customer_name = 'اسم العميل مطلوب';
     if (!formData.license_key.trim()) newErrors.license_key = 'مفتاح الترخيص مطلوب';
-    if (formData.plan !== 'lifetime' && !formData.expires_at && quickMinutes === null) {
+    if (
+      formData.plan !== 'lifetime' &&
+      quickMinutes === null &&
+      expiryMode === 'fixed_date' &&
+      !formData.expires_at
+    ) {
       newErrors.expires_at = 'تاريخ الانتهاء مطلوب';
+    }
+    if (
+      formData.plan !== 'lifetime' &&
+      quickMinutes === null &&
+      expiryMode === 'on_activation' &&
+      (!Number(durationDays) || Number(durationDays) < 1)
+    ) {
+      newErrors.expires_at = 'مدة الاشتراك يجب أن تكون يوم واحد على الأقل';
     }
     if (formData.features.length === 0) {
       newErrors.features = 'يجب اختيار موديول واحد على الأقل';
@@ -125,13 +161,27 @@ export default function LicenseModal({ isOpen, onClose, onSave, editingLicense, 
       return;
     }
 
+    let finalExpiresAt = null;
+    let finalDurationMinutes = null;
+    if (formData.plan !== 'lifetime') {
+      if (quickMinutes !== null) {
+        finalExpiresAt = null;
+        finalDurationMinutes = Math.max(1, Number(quickMinutes));
+      } else if (expiryMode === 'on_activation') {
+        finalExpiresAt = null;
+        finalDurationMinutes = Math.max(1, Number(durationDays)) * 1440;
+      } else {
+        finalExpiresAt = formData.expires_at
+          ? new Date(formData.expires_at + 'T23:59:59.000Z').toISOString()
+          : null;
+        finalDurationMinutes = null;
+      }
+    }
+
     onSave({
       ...formData,
-      expires_at: quickMinutes
-        ? new Date(Date.now() + quickMinutes * 60_000).toISOString()
-        : formData.expires_at
-          ? new Date(formData.expires_at + 'T23:59:59.000Z').toISOString()
-          : null,
+      expires_at: finalExpiresAt,
+      duration_minutes: finalDurationMinutes,
       lease_days:
         formData.license_mode === 'offline_file'
           ? null
@@ -267,36 +317,75 @@ export default function LicenseModal({ isOpen, onClose, onSave, editingLicense, 
               <div>
                 <div className="flex items-center justify-between gap-1 mb-1">
                   <label className="font-semibold text-slate-600">
-                    تاريخ الانتهاء {formData.plan === 'lifetime' ? '(اختياري)' : '*'}
+                    {formData.plan === 'lifetime'
+                      ? 'المدة (مدى الحياة)'
+                      : quickMinutes !== null
+                        ? 'مدة الاختبار'
+                        : expiryMode === 'on_activation'
+                          ? 'المدة بالأيام *'
+                          : 'تاريخ ثابت *'}
                   </label>
-                  {quickMinutes === null ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setQuickMinutes(3);
-                        setFormData((prev) => ({
-                          ...prev,
-                          plan: prev.plan === 'lifetime' ? 'trial' : prev.plan,
-                        }));
-                        setErrors((prev) => ({ ...prev, expires_at: undefined }));
-                      }}
-                      className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 transition-colors whitespace-nowrap"
-                    >
-                      +3 دقائق (اختبار)
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setQuickMinutes(null)}
-                      className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 transition-colors whitespace-nowrap"
-                    >
-                      إلغاء الاختبار
-                    </button>
-                  )}
+                  <div className="flex items-center gap-1">
+                    {formData.plan !== 'lifetime' && quickMinutes === null && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setExpiryMode((m) => (m === 'on_activation' ? 'fixed_date' : 'on_activation'));
+                          setErrors((prev) => ({ ...prev, expires_at: undefined }));
+                        }}
+                        className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200 transition-colors whitespace-nowrap"
+                      >
+                        {expiryMode === 'on_activation' ? 'تاريخ ثابت' : 'من التفعيل'}
+                      </button>
+                    )}
+                    {quickMinutes === null ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setQuickMinutes(3);
+                          setExpiryMode('on_activation');
+                          setFormData((prev) => ({
+                            ...prev,
+                            plan: prev.plan === 'lifetime' ? 'trial' : prev.plan,
+                          }));
+                          setErrors((prev) => ({ ...prev, expires_at: undefined }));
+                        }}
+                        className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 transition-colors whitespace-nowrap"
+                      >
+                        +3 د
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setQuickMinutes(null)}
+                        className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 transition-colors whitespace-nowrap"
+                      >
+                        إلغاء الاختبار
+                      </button>
+                    )}
+                  </div>
                 </div>
-                {quickMinutes !== null ? (
+                {formData.plan === 'lifetime' ? (
+                  <div className="w-full px-3 py-2 rounded-xl bg-purple-50/70 border border-purple-200 text-purple-800 font-bold text-[11px]">
+                    دائم بدون تاريخ انتهاء
+                  </div>
+                ) : quickMinutes !== null ? (
                   <div className="w-full px-3 py-2 rounded-xl bg-amber-50/80 border border-amber-200 text-amber-900 font-bold text-[11px]">
-                    ينتهي بعد {quickMinutes} دقائق من لحظة الإصدار
+                    يبدأ العد ({quickMinutes} دقائق) من أول تفعيل للعميل
+                  </div>
+                ) : expiryMode === 'on_activation' ? (
+                  <div className="space-y-1">
+                    <input
+                      type="number"
+                      min="1"
+                      max="3650"
+                      value={durationDays}
+                      onChange={(e) => setDurationDays(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl bg-white border border-sky-200 focus:outline-none focus:border-blue-500 font-mono"
+                    />
+                    <span className="text-[10px] text-sky-700 font-semibold block">
+                      يبدأ العد من لحظة أول تفعيل للعميل
+                    </span>
                   </div>
                 ) : (
                   <input

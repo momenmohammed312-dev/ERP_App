@@ -150,6 +150,8 @@ export class LicenseApiService {
       max_devices: Number(row.max_devices) || 1,
       price_paid: Number(row.price_paid) || 0,
       currency: row.currency || 'EGP',
+      duration_minutes: row.duration_minutes ? Number(row.duration_minutes) : null,
+      activated_at: row.activated_at || null,
       features: Array.isArray(row.features) ? row.features : [],
       bound_devices_count:
         row.bound_devices_count !== undefined
@@ -197,6 +199,9 @@ export class LicenseApiService {
       price_paid: Math.max(0, Number(licenseData.price_paid) || 0),
       currency: licenseData.currency || 'EGP',
       expires_at: licenseData.expires_at || null,
+      duration_minutes: licenseData.duration_minutes
+        ? Math.max(1, Number(licenseData.duration_minutes))
+        : null,
       features: Array.isArray(licenseData.features) ? licenseData.features : [],
       suspended_reason: licenseData.suspended_reason || null,
       notes: licenseData.notes || '',
@@ -241,6 +246,12 @@ export class LicenseApiService {
       price_paid: updates.price_paid !== undefined ? Math.max(0, Number(updates.price_paid) || 0) : undefined,
       currency: updates.currency,
       expires_at: updates.expires_at,
+      duration_minutes:
+        updates.duration_minutes === undefined
+          ? undefined
+          : updates.duration_minutes === null
+            ? null
+            : Math.max(1, Number(updates.duration_minutes)),
       features: updates.features,
       suspended_reason: updates.suspended_reason,
       notes: updates.notes,
@@ -271,6 +282,12 @@ export class LicenseApiService {
   }
 
   async extendLicense(license, addDays) {
+    if (!license.expires_at && Number(license.duration_minutes) > 0 && !license.activated_at) {
+      return this.updateLicense(license.id, {
+        duration_minutes: Number(license.duration_minutes) + addDays * 1440,
+        status: license.status === 'suspended' ? 'suspended' : 'active',
+      });
+    }
     const now = Date.now();
     const currentExp = license.expires_at ? new Date(license.expires_at).getTime() : now;
     const baseTime = currentExp > now ? currentExp : now;

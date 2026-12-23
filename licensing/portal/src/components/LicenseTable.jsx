@@ -11,21 +11,38 @@ function getDaysRemaining(expiryDate) {
   return Math.ceil(diff / 86400_000);
 }
 
-function getRemainingInfo(expiryDate) {
+function getRemainingInfo(lic) {
+  if (!lic.expires_at && Number(lic.duration_minutes) > 0) {
+    const mins = Number(lic.duration_minutes);
+    const isSubDay = mins < 1440;
+    return {
+      isPendingActivation: true,
+      isLifetime: false,
+      isExpired: false,
+      days: Math.ceil(mins / 1440),
+      isSubDay,
+      label: isSubDay
+        ? `بانتظار التفعيل (${mins} د)`
+        : `بانتظار التفعيل (${Math.round(mins / 1440)} يوم)`,
+      subText: 'يبدأ العد عند أول تفعيل',
+    };
+  }
+  const expiryDate = lic.expires_at;
   if (!expiryDate) {
-    return { isLifetime: true, isExpired: false, days: null, isSubDay: false, label: 'دائم', subText: null };
+    return { isPendingActivation: false, isLifetime: true, isExpired: false, days: null, isSubDay: false, label: 'دائم', subText: null };
   }
   const exp = new Date(expiryDate);
   const diffMs = exp - new Date();
   const days = Math.ceil(diffMs / 86400_000);
   if (days > 3000) {
-    return { isLifetime: true, isExpired: false, days, isSubDay: false, label: 'دائم', subText: null };
+    return { isPendingActivation: false, isLifetime: true, isExpired: false, days, isSubDay: false, label: 'دائم', subText: null };
   }
   if (diffMs <= 0) {
     const absMs = Math.abs(diffMs);
     if (absMs < 86400_000) {
       const mins = Math.max(1, Math.floor(absMs / 60_000));
       return {
+        isPendingActivation: false,
         isLifetime: false,
         isExpired: true,
         days: 0,
@@ -35,6 +52,7 @@ function getRemainingInfo(expiryDate) {
       };
     }
     return {
+      isPendingActivation: false,
       isLifetime: false,
       isExpired: true,
       days,
@@ -46,6 +64,7 @@ function getRemainingInfo(expiryDate) {
   if (diffMs < 86400_000) {
     const mins = Math.floor(diffMs / 60_000);
     return {
+      isPendingActivation: false,
       isLifetime: false,
       isExpired: false,
       days: 1,
@@ -55,6 +74,7 @@ function getRemainingInfo(expiryDate) {
     };
   }
   return {
+    isPendingActivation: false,
     isLifetime: false,
     isExpired: false,
     days,
@@ -110,15 +130,16 @@ export default function LicenseTable({
       phone.includes(query) ||
       (lic.notes || '').toLowerCase().includes(query);
 
-    const days = getDaysRemaining(lic.expires_at);
-    const isLifetime = days === null || days > 3000;
-    const isExpired = !isLifetime && days <= 0;
+    const info = getRemainingInfo(lic);
+    const days = info.days;
+    const isLifetime = info.isLifetime;
+    const isExpired = info.isExpired;
     const isSuspended = lic.status !== 'active';
 
     let matchesStatus = true;
     if (filter === 'active') matchesStatus = !isSuspended && !isExpired;
-    else if (filter === 'exp7') matchesStatus = !isSuspended && !isLifetime && days > 0 && days <= 7;
-    else if (filter === 'exp30') matchesStatus = !isSuspended && !isLifetime && days > 0 && days <= 30;
+    else if (filter === 'exp7') matchesStatus = !isSuspended && !isLifetime && !info.isPendingActivation && days > 0 && days <= 7;
+    else if (filter === 'exp30') matchesStatus = !isSuspended && !isLifetime && !info.isPendingActivation && days > 0 && days <= 30;
     else if (filter === 'suspended') matchesStatus = isSuspended;
     else if (filter === 'expired') matchesStatus = isExpired;
     else if (filter === 'offline') matchesStatus = lic.license_mode === 'offline_file';
@@ -213,7 +234,7 @@ export default function LicenseTable({
               </tr>
             ) : (
               filteredLicenses.map((lic) => {
-                const remaining = getRemainingInfo(lic.expires_at);
+                const remaining = getRemainingInfo(lic);
                 const days = remaining.days;
                 const isLifetime = remaining.isLifetime;
                 const isExpired = remaining.isExpired;
@@ -224,13 +245,15 @@ export default function LicenseTable({
 
                 const daysBadgeClass = isLifetime
                   ? 'text-purple-700 bg-purple-50 border-purple-200'
-                  : isExpired
-                    ? 'text-rose-700 bg-rose-50 border-rose-200'
-                    : remaining.isSubDay || days <= 7
+                  : remaining.isPendingActivation
+                    ? 'text-sky-700 bg-sky-50 border-sky-200'
+                    : isExpired
                       ? 'text-rose-700 bg-rose-50 border-rose-200'
-                      : days <= 30
-                        ? 'text-amber-800 bg-amber-50 border-amber-200'
-                        : 'text-emerald-700 bg-emerald-50 border-emerald-200';
+                      : remaining.isSubDay || days <= 7
+                        ? 'text-rose-700 bg-rose-50 border-rose-200'
+                        : days <= 30
+                          ? 'text-amber-800 bg-amber-50 border-amber-200'
+                          : 'text-emerald-700 bg-emerald-50 border-emerald-200';
 
                 return (
                   <tr key={lic.id} className="hover:bg-slate-50/80 transition-colors">
