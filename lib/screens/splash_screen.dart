@@ -170,7 +170,10 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   /// offline license is the authority, the server is only an advisory signal.
   Future<void> _runCheckinInBackground(String licenseKey) async {
     try {
-      final result = await OnlineLicenseService().performCheckinIfNeeded(
+      // Bypass the 24h periodic throttle once on every app launch so newly
+      // granted modules, extensions, or suspensions apply immediately without
+      // blocking startup when offline.
+      final result = await OnlineLicenseService().forceRefreshLicense(
         licenseKey,
       );
       if (!mounted) return;

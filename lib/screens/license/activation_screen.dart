@@ -1,4 +1,5 @@
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -30,6 +31,9 @@ class _ActivationScreenState extends ConsumerState<ActivationScreen> {
   String? _successMessage;
   String _deviceFingerprint = '';
 
+  bool get _allowCustomServerUrl =>
+      kDebugMode || LicenseConfig.licenseApiUrl.isEmpty;
+
   @override
   void initState() {
     super.initState();
@@ -39,6 +43,12 @@ class _ActivationScreenState extends ConsumerState<ActivationScreen> {
 
   Future<void> _loadServerUrl() async {
     final prefs = await SharedPreferences.getInstance();
+    if (!_allowCustomServerUrl) {
+      await prefs.remove('custom_license_api_url');
+      OnlineLicenseService.runtimeUrlOverride = null;
+      _serverUrlController.text = LicenseConfig.licenseApiUrl;
+      return;
+    }
     final saved = prefs.getString('custom_license_api_url');
     if (saved != null && saved.isNotEmpty) {
       _serverUrlController.text = saved;
@@ -53,6 +63,10 @@ class _ActivationScreenState extends ConsumerState<ActivationScreen> {
   }
 
   Future<void> _saveServerUrl() async {
+    if (!_allowCustomServerUrl) {
+      OnlineLicenseService.runtimeUrlOverride = null;
+      return;
+    }
     final url = _serverUrlController.text.trim();
     final prefs = await SharedPreferences.getInstance();
     if (url.isNotEmpty) {
@@ -893,93 +907,95 @@ class _ActivationScreenState extends ConsumerState<ActivationScreen> {
         ),
         const SizedBox(height: 10),
 
-        // Expandable server configuration
-        InkWell(
-          onTap: () => setState(
-            () => _showServerSettings = !_showServerSettings,
-          ),
-          borderRadius: BorderRadius.circular(8),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.tune, size: 16, color: accentColor),
-                const SizedBox(width: 6),
-                Text(
-                  _showServerSettings
-                      ? 'إخفاء إعدادات السيرفر'
-                      : 'إعدادات عنوان السيرفر (IP / URL)',
-                  style: TextStyle(
-                    fontFamily: 'NotoSansArabic',
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
+        // Expandable server configuration (hidden in production builds with baked-in cloud URL)
+        if (_allowCustomServerUrl) ...[
+          InkWell(
+            onTap: () => setState(
+              () => _showServerSettings = !_showServerSettings,
+            ),
+            borderRadius: BorderRadius.circular(8),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.tune, size: 16, color: accentColor),
+                  const SizedBox(width: 6),
+                  Text(
+                    _showServerSettings
+                        ? 'إخفاء إعدادات السيرفر'
+                        : 'إعدادات عنوان السيرفر (IP / URL)',
+                    style: TextStyle(
+                      fontFamily: 'NotoSansArabic',
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: accentColor,
+                    ),
+                  ),
+                  Icon(
+                    _showServerSettings
+                        ? Icons.keyboard_arrow_up
+                        : Icons.keyboard_arrow_down,
+                    size: 18,
                     color: accentColor,
                   ),
+                ],
+              ),
+            ),
+          ),
+          if (_showServerSettings) ...[
+            const SizedBox(height: 8),
+            TextField(
+              controller: _serverUrlController,
+              textDirection: TextDirection.ltr,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontFamily: 'monospace',
+                color: textPrimary,
+              ),
+              decoration: InputDecoration(
+                labelText: 'عنوان سيرفر الترخيص السحابي',
+                hintText: 'https://... (للمطورين فقط)',
+                labelStyle: TextStyle(
+                  fontFamily: 'NotoSansArabic',
+                  color: textSecondary,
+                  fontSize: 12.5,
                 ),
-                Icon(
-                  _showServerSettings
-                      ? Icons.keyboard_arrow_up
-                      : Icons.keyboard_arrow_down,
+                hintStyle: TextStyle(
+                  color: textSecondary.withValues(alpha: 0.65),
+                  fontSize: 12,
+                ),
+                filled: true,
+                fillColor: inputBg,
+                prefixIcon: Icon(
+                  Icons.dns_outlined,
                   size: 18,
                   color: accentColor,
                 ),
-              ],
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: BorderSide(color: borderColor),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: BorderSide(color: borderColor),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: BorderSide(color: accentColor, width: 1.5),
+                ),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+              ),
+              onChanged: (val) {
+                final trimmed = val.trim();
+                OnlineLicenseService.runtimeUrlOverride =
+                    trimmed.isEmpty ? null : trimmed;
+              },
             ),
-          ),
-        ),
-        if (_showServerSettings) ...[
-          const SizedBox(height: 8),
-          TextField(
-            controller: _serverUrlController,
-            textDirection: TextDirection.ltr,
-            style: TextStyle(
-              fontSize: 12.5,
-              fontFamily: 'monospace',
-              color: textPrimary,
-            ),
-            decoration: InputDecoration(
-              labelText: 'عنوان سيرفر الترخيص السحابي',
-              hintText: 'http://192.168.0.16:8000/license_api',
-              labelStyle: TextStyle(
-                fontFamily: 'NotoSansArabic',
-                color: textSecondary,
-                fontSize: 12.5,
-              ),
-              hintStyle: TextStyle(
-                color: textSecondary.withValues(alpha: 0.65),
-                fontSize: 12,
-              ),
-              filled: true,
-              fillColor: inputBg,
-              prefixIcon: Icon(
-                Icons.dns_outlined,
-                size: 18,
-                color: accentColor,
-              ),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: BorderSide(color: borderColor),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: BorderSide(color: borderColor),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: BorderSide(color: accentColor, width: 1.5),
-              ),
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 10,
-              ),
-            ),
-            onChanged: (val) {
-              final trimmed = val.trim();
-              OnlineLicenseService.runtimeUrlOverride =
-                  trimmed.isEmpty ? null : trimmed;
-            },
-          ),
+          ],
         ],
         const SizedBox(height: 14),
 

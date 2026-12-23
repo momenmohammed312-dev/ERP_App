@@ -15,6 +15,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:pos_offline_desktop/config/license_config.dart';
 import 'package:pos_offline_desktop/services/hardware_id_service.dart';
+import 'package:pos_offline_desktop/services/license_entitlement.dart';
 import 'package:pos_offline_desktop/services/license_manager.dart';
 import 'package:pos_offline_desktop/services/online_license_service.dart';
 import 'package:pos_offline_desktop/services/secure_license_storage.dart';
@@ -655,6 +656,60 @@ void main() {
           (jsonDecode(calls.single.body) as Map)['action'],
           'checkin',
         );
+      });
+    });
+
+    group('BUG-054 — forceRefreshLicense syncs updated modules on restart', () {
+      test(
+          'bypasses 24h throttle, applies new modules and emits active state',
+          () async {
+        await manager.saveLease(makeLease(features: ['cash_sales']));
+        expect(LicenseEntitlement.instance.grants('manufacturing'), isFalse);
+
+        // Pretend last check-in happened just now (< 24h).
+        SharedPreferences.setMockInitialValues({
+          'online_last_checkin': DateTime.now().toIso8601String(),
+        });
+
+        final emitted = <OnlineLicenseResult>[];
+        final sub = svc.onLicenseStateChanged.listen(emitted.add);
+        addTearDown(sub.cancel);
+
+        final calls = <http.Request>[];
+        OnlineLicenseService.httpClientOverride = client(
+          (_) => okResp(
+            makeLease(features: ['cash_sales', 'manufacturing', 'payroll']),
+          ),
+          calls,
+        );
+
+        final r = await svc.forceRefreshLicense('MO2-TEST-0001');
+        await Future<void>.delayed(Duration.zero);
+
+        expect(r.isAllowed, isTrue);
+        expect(calls, hasLength(1));
+        expect(LicenseEntitlement.instance.grants('manufacturing'), isTrue);
+        expect(LicenseEntitlement.instance.grants('payroll'), isTrue);
+        expect(emitted.any((e) => e.status == OnlineLicenseStatus.active),
+            isTrue);
+      });
+
+      test('when offline, keeps previously stored valid lease and entitlements',
+          () async {
+        await manager.saveLease(
+          makeLease(features: ['cash_sales', 'manufacturing']),
+        );
+        SharedPreferences.setMockInitialValues({
+          'online_last_checkin': DateTime.now().toIso8601String(),
+        });
+
+        OnlineLicenseService.httpClientOverride =
+            MockClient((_) async => throw const SocketException('offline'));
+
+        final r = await svc.forceRefreshLicense('MO2-TEST-0001');
+        expect(r.status, OnlineLicenseStatus.offline);
+        expect(await manager.isLicenseActive(), isTrue);
+        expect(LicenseEntitlement.instance.grants('manufacturing'), isTrue);
       });
     });
   });
