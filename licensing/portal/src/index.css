@@ -1,0 +1,131 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    background-color: #f8fafc;
+    color: #0f172a;
+    font-family: 'Cairo', 'Tajawal', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  }
+}
+
+/* Crisp subtle scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Mantis card elevation */
+.mantis-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.04), 0 1px 2px -1px rgba(0, 0, 0, 0.04);
+}
+
+.mantis-card-hover {
+  transition: all 0.2s ease-in-out;
+}
+.mantis-card-hover:hover {
+  box-shadow: 0 4px 12px 0 rgba(0, 0, 0, 0.06);
+  border-color: #cbd5e1;
+}
+
+/* Per-container shimmer skeleton loading */
+@keyframes skeletonShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(90deg, #f1f5f9 0%, #e0f2fe 45%, #f1f5f9 90%);
+  background-size: 200% 100%;
+  animation: skeletonShimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes cardReveal {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-card-reveal {
+  animation: cardReveal 350ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Splash screen orbital animations */
+@keyframes orbitSlow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes orbitReverse {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes splashProgress {
+  0% {
+    transform: translateX(100%);
+  }
+  50% {
+    transform: translateX(15%);
+  }
+  100% {
+    transform: translateX(-100%);
+  }
+}
+
+@keyframes splashBreathing {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 12px 32px -8px rgba(37, 99, 235, 0.2);
+  }
+  50% {
+    transform: scale(1.03);
+    box-shadow: 0 18px 40px -6px rgba(14, 165, 233, 0.28);
+  }
+}
+
+.animate-orbit-slow {
+  animation: orbitSlow 16s linear infinite;
+}
+
+.animate-orbit-reverse {
+  animation: orbitReverse 22s linear infinite;
+}
+
+.animate-splash-bar {
+  animation: splashProgress 1.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.animate-splash-breathing {
+  animation: splashBreathing 2.4s ease-in-out infinite;
+}

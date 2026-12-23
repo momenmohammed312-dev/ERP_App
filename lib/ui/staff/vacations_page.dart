@@ -220,7 +220,7 @@ class _VacationsPageState extends ConsumerState<VacationsPage> {
             if (vacation.reason != null && vacation.reason!.isNotEmpty) ...[
               const SizedBox(height: 12),
               Align(
-                alignment: Alignment.centerRight,
+                alignment: AlignmentDirectional.centerStart,
                 child: Text(
                   'السبب: ${vacation.reason}',
                   style: TextStyle(fontSize: 13, color: Colors.grey[600]),

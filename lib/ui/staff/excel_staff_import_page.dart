@@ -21,6 +21,7 @@ class _ExcelStaffImportPageState extends ConsumerState<ExcelStaffImportPage> {
   int? _selectedDeviceId;
   bool _loadingPreview = false;
   bool _importing = false;
+  bool _updateExistingLinked = true;
   String? _fileError;
 
   @override
@@ -63,7 +64,11 @@ class _ExcelStaffImportPageState extends ConsumerState<ExcelStaffImportPage> {
     try {
       final db = ref.read(appDatabaseProvider);
       final service = StaffExcelImportService(db);
-      final preview = await service.preview(_pickedFile!.path, deviceId: _selectedDeviceId!);
+      final preview = await service.preview(
+        _pickedFile!.path,
+        deviceId: _selectedDeviceId!,
+        updateExistingLinked: _updateExistingLinked,
+      );
       if (!mounted) return;
       setState(() => _preview = preview);
       if (preview.fileErrors.isNotEmpty) {
@@ -87,10 +92,20 @@ class _ExcelStaffImportPageState extends ConsumerState<ExcelStaffImportPage> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('تأكيد الاستيراد'),
-        content: Text('سيتم إضافة $valid موظف جديد مع ربط البصمة للجهاز المختار. الصفوف المرفوضة ${_preview!.invalidCount} لن تُكتب. متأكد؟'),
+        content: Text(
+          _updateExistingLinked
+              ? 'سيتم استيراد/تحديث $valid صف صالح للجهاز المختار. الصفوف المرفوضة ${_preview!.invalidCount} لن تُكتب. متأكد؟'
+              : 'سيتم إضافة $valid موظف جديد مع ربط البصمة للجهاز المختار. الصفوف المرفوضة ${_preview!.invalidCount} لن تُكتب. متأكد؟',
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('استيراد')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('إلغاء'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('استيراد'),
+          ),
         ],
       ),
     );
@@ -100,7 +115,11 @@ class _ExcelStaffImportPageState extends ConsumerState<ExcelStaffImportPage> {
     try {
       final db = ref.read(appDatabaseProvider);
       final service = StaffExcelImportService(db);
-      final result = await service.import(_preview!, deviceId: _selectedDeviceId!);
+      final result = await service.import(
+        _preview!,
+        deviceId: _selectedDeviceId!,
+        updateExistingLinked: _updateExistingLinked,
+      );
       if (!mounted) return;
       showDialog(
         context: context,
@@ -112,6 +131,7 @@ class _ExcelStaffImportPageState extends ConsumerState<ExcelStaffImportPage> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text('تمت إضافة ${result.addedStaff} موظف'),
+                Text('تم تحديث ${result.updatedStaff} موظف مرتبط'),
                 Text('تم ربط ${result.addedMappings} بصمة'),
                 if (result.errors.isNotEmpty) ...[
                   const Gap(12),
@@ -156,18 +176,57 @@ class _ExcelStaffImportPageState extends ConsumerState<ExcelStaffImportPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('الجهاز المرتبط برقم البصمة *', style: TextStyle(fontWeight: FontWeight.bold)),
+                    const Text(
+                      'الجهاز المرتبط برقم البصمة *',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
                     const Gap(8),
                     DropdownButtonFormField<int>(
                       initialValue: _selectedDeviceId,
-                      decoration: const InputDecoration(border: OutlineInputBorder(), hintText: 'اختر الجهاز'),
-                      items: _devices.map((d) => DropdownMenuItem(value: d.id, child: Text('${d.name} (${d.ipAddress ?? d.deviceCode})'))).toList(),
+                      decoration: const InputDecoration(
+                        border: OutlineInputBorder(),
+                        hintText: 'اختر الجهاز',
+                      ),
+                      items: _devices
+                          .map(
+                            (d) => DropdownMenuItem(
+                              value: d.id,
+                              child: Text(
+                                '${d.name} (${d.ipAddress ?? d.deviceCode})',
+                              ),
+                            ),
+                          )
+                          .toList(),
                       onChanged: (v) => setState(() {
                         _selectedDeviceId = v;
                         _preview = null;
                       }),
                     ),
-                    if (_devices.isEmpty) const Padding(padding: EdgeInsets.only(top: 8), child: Text('لا يوجد أجهزة — أضف جهازاً من إدارة الأجهزة أولاً', style: TextStyle(color: Colors.red, fontSize: 12))),
+                    const Gap(8),
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: _updateExistingLinked,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      title: const Text(
+                        'تحديث بيانات الموظفين المربوطين مسبقاً بنفس رقم البصمة',
+                      ),
+                      subtitle: const Text(
+                        'عند التفعيل، سيتم تحديث الموظف المرتبط بنفس رقم البصمة على الجهاز بدلاً من إنشاء صف مكرر.',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                      onChanged: (v) => setState(() {
+                        _updateExistingLinked = v ?? false;
+                        _preview = null;
+                      }),
+                    ),
+                    if (_devices.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 8),
+                        child: Text(
+                          'لا يوجد أجهزة — أضف جهازاً من إدارة الأجهزة أولاً',
+                          style: TextStyle(color: Colors.red, fontSize: 12),
+                        ),
+                      ),
                   ],
                 ),
               ),

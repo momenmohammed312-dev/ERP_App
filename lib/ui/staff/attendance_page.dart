@@ -7,6 +7,7 @@ import '../../core/models/user_model.dart';
 import '../../core/provider/auth_provider.dart';
 import '../../widgets/permission_guard.dart';
 import '../../services/attendance/attendance_deduction_calculator.dart';
+import '../../services/attendance/attendance_shift_bounds.dart';
 import '../../services/attendance/attendance_time_utils.dart';
 import 'package:intl/intl.dart';
 import 'manual_override_dialog.dart';
@@ -44,6 +45,9 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
   // so this page and the payroll can never resolve it differently.
   double _latePenaltyPerHour = 0.0;
   String _absenceMode = 'day_wage'; // 'day_wage' | 'fixed'
+  bool _restBreakEnabled = false;
+  String _restBreakStart = '13:00';
+  String _restBreakEnd = '14:00';
 
   String _dateFilter = 'all'; // 'all', 'today', 'this_week', 'this_month', 'custom'
   DateTimeRange? _customDateRange;
@@ -114,6 +118,9 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
       double absenceMult = 1.0;
       double lateMult = 0.0;
       String absenceMode = 'day_wage';
+      bool restBreakEnabled = false;
+      String restBreakStart = '13:00';
+      String restBreakEnd = '14:00';
       try {
         final absRow = await (db.select(db.attendanceSettings)
               ..where((t) => t.settingKey.equals('absence_penalty_amount')))
@@ -142,6 +149,14 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
             lateMult = double.tryParse(s.settingValue) ?? lateMult;
           } else if (s.settingKey == 'absence_deduction_mode') {
             absenceMode = s.settingValue == 'fixed' ? 'fixed' : 'day_wage';
+          } else if (s.settingKey == 'rest_break_enabled') {
+            restBreakEnabled = s.settingValue.toLowerCase() == 'true';
+          } else if (s.settingKey == 'rest_break_start' &&
+              s.settingValue.isNotEmpty) {
+            restBreakStart = s.settingValue;
+          } else if (s.settingKey == 'rest_break_end' &&
+              s.settingValue.isNotEmpty) {
+            restBreakEnd = s.settingValue;
           }
         }
       } catch (_) {}
@@ -183,6 +198,9 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
         _absenceMultiplier = absenceMult;
         _latePenaltyPerHour = lateMult;
         _absenceMode = absenceMode;
+        _restBreakEnabled = restBreakEnabled;
+        _restBreakStart = restBreakStart;
+        _restBreakEnd = restBreakEnd;
         _penaltiesTotal = penaltiesTotal;
         _penaltyTitles = penaltyTitles;
         _isLoading = false;
@@ -899,6 +917,24 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
     }
   }
 
+  int _restBreakStartMinutes() {
+    try {
+      final p = _restBreakStart.split(':');
+      return (int.tryParse(p[0]) ?? 13) * 60 + (int.tryParse(p[1]) ?? 0);
+    } catch (_) {
+      return 13 * 60;
+    }
+  }
+
+  int _restBreakEndMinutes() {
+    try {
+      final p = _restBreakEnd.split(':');
+      return (int.tryParse(p[0]) ?? 14) * 60 + (int.tryParse(p[1]) ?? 0);
+    } catch (_) {
+      return 14 * 60;
+    }
+  }
+
   // v72: this page no longer keeps private copies of these rules. The summary
   // cards, the detail dialogs and the payroll all go through
   // AttendanceDeductionRules, so a card value and the rows listed in its own
@@ -919,6 +955,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
   bool _isPermissionRecord(Attendance r) {
     return AttendanceDeductionRules.isPermissionRecord(
       r,
+      workStartMinutes: _scheduleStartMinutes(),
       workEndMinutes: _scheduleEndMinutes(),
     );
   }
@@ -945,6 +982,9 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
       absenceMultiplier: _absenceMultiplier,
       absenceMode: _absenceMode,
       fixedAbsenceAmount: _absencePenalty,
+      restBreakEnabled: _restBreakEnabled,
+      restBreakStartMinutes: _restBreakStartMinutes(),
+      restBreakEndMinutes: _restBreakEndMinutes(),
     );
   }
 
@@ -2096,16 +2136,27 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
 
     String status;
     if (record.checkInTime != null) {
-      final ci =
-          record.checkInTime!.hour * 60 + record.checkInTime!.minute;
+      final workStart = _scheduleStartMinutes();
+      final workEnd = _scheduleEndMinutes();
+      final isOvernight = AttendanceShiftBounds.isOvernightSchedule(
+        workStartMinutes: workStart,
+        workEndMinutes: workEnd,
+      );
+      final ci = isOvernight
+          ? AttendanceShiftBounds.overnightCheckInMinutes(
+              checkIn: record.checkInTime!,
+              workStartMinutes: workStart,
+              workEndMinutes: workEnd,
+            )
+          : record.checkInTime!.hour * 60 + record.checkInTime!.minute;
       // v73: an off-schedule day that ran through the night reverts to
       // 'present', matching what the engine now writes and what the deduction
       // calculator already assumes. Without this, cancelling a permission on
       // such a row would re-label it 'late' and re-introduce the deduction the
       // midnight-crossing exemption just removed.
-      final offSchedule =
+      final offSchedule = !isOvernight &&
           AttendanceDeductionRules.isOffScheduleMidnightCrossing(record);
-      status = (!offSchedule && ci > _scheduleStartMinutes() + _graceMinutes)
+      status = (!offSchedule && ci > workStart + _graceMinutes)
           ? 'late'
           : 'present';
     } else if (record.checkOutTime != null) {

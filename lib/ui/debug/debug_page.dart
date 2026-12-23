@@ -11,9 +11,7 @@ class DebugPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final db = ref.watch(appDatabaseProvider);
 
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
+    return Scaffold(
         appBar: AppBar(
           title: const Text('صفحة التشخيص (Debug Mode)'),
           backgroundColor: Colors.amber.shade800,
@@ -79,7 +77,6 @@ class DebugPage extends ConsumerWidget {
             ]),
           ],
         ),
-      ),
     );
   }
 

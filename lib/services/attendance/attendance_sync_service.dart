@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' as io;
 import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
@@ -7,8 +8,11 @@ import 'package:uuid/uuid.dart';
 import 'package:pos_offline_desktop/core/database/app_database.dart';
 import 'package:pos_offline_desktop/core/database/dao/attendance_device_dao.dart';
 import 'package:pos_offline_desktop/core/database/dao/staff_management_dao.dart';
+import 'package:pos_offline_desktop/core/services/settings_service.dart';
 import 'attendance_calculation_engine.dart';
+import 'attendance_shift_bounds.dart';
 import 'attendance_source.dart';
+import 'local_hr_api_server.dart';
 import 'zkteco/zkteco_client.dart';
 import 'zkteco_tcp_attendance_source.dart';
 
@@ -84,12 +88,12 @@ class _ProtectedAttendanceException implements Exception {
 
 class AttendanceSyncService {
   static const _duplicateWindow = Duration(minutes: 10);
-  static const _minCheckoutAfterCheckIn = Duration(hours: 4);
+  static const _minCheckoutAfterCheckIn = Duration(hours: 2);
   static const _checkoutThresholdBeforeEnd = Duration(hours: 2);
 
   /// كيرسور مخزن أبعد من الآن بهذا القدر يُعتبر مسموماً (قفزة ساعة سابقة)
   /// ويُتجاهل لصالح سحب كامل — وإلا حجب كل البصمات الحقيقية للأبد.
-  static const _futureCursorTolerance = Duration(hours: 1);
+  static const _futureCursorTolerance = Duration(minutes: 2);
 
   final AttendanceDeviceDao _deviceDao;
   final StaffManagementDao _staffDao;
@@ -104,6 +108,7 @@ class AttendanceSyncService {
   /// Auto-sync timer
   Timer? _autoSyncTimer;
   bool _isAutoSyncEnabled = false;
+  bool _autoSyncInFlight = false;
 
   AttendanceSyncService(this._deviceDao, this._staffDao, this._engine,
       {AttendanceSource Function(BiometricDevice device)? sourceFactory})
@@ -115,17 +120,33 @@ class AttendanceSyncService {
   /// محرك الحسابات (يُستخدم لمشاركة توليد الغياب مع مسار الاستيراد).
   AttendanceCalculationEngine get engine => _engine;
 
-  /// Starts periodic auto-sync for all active devices
-  void startAutoSync({Duration interval = const Duration(minutes: 5)}) {
+  /// Starts periodic auto-sync for all active devices.
+  /// When [runImmediately] is true, schedules an immediate catch-up sync
+  /// without waiting for the first [interval] tick.
+  void startAutoSync({
+    Duration interval = const Duration(minutes: 5),
+    bool runImmediately = false,
+  }) {
     stopAutoSync();
     _isAutoSyncEnabled = true;
-    _autoSyncTimer = Timer.periodic(interval, (_) async {
-      try {
-        await syncAllDevices(triggeredBy: 'auto_sync');
-      } catch (e) {
-        // Silently ignore auto-sync errors
-      }
+    if (runImmediately) {
+      unawaited(_runAutoSyncTick(triggeredBy: 'app_start'));
+    }
+    _autoSyncTimer = Timer.periodic(interval, (_) {
+      unawaited(_runAutoSyncTick());
     });
+  }
+
+  Future<void> _runAutoSyncTick({String triggeredBy = 'auto_sync'}) async {
+    if (_autoSyncInFlight || !_isAutoSyncEnabled) return;
+    _autoSyncInFlight = true;
+    try {
+      await syncAllDevices(triggeredBy: triggeredBy);
+    } catch (_) {
+      // Silently ignore auto-sync errors
+    } finally {
+      _autoSyncInFlight = false;
+    }
   }
 
   /// Stops the auto-sync timer
@@ -286,14 +307,18 @@ class AttendanceSyncService {
         // minutes — skew shifts every event timestamp, which then falls
         // outside the `since` filter and the import silently misses
         // check-ins/check-outs.
+        bool clockAdjusted = false;
+        DateTime? reportedDeviceTime;
         try {
           if (source is ZKTecoTcpAttendanceSource) {
             final tcpSource = source;
             final info = await tcpSource.getDeviceInfo();
+            reportedDeviceTime = info.deviceTime;
             if (info.deviceTime != null) {
               final drift = DateTime.now().difference(info.deviceTime!).abs();
               if (drift > const Duration(minutes: 2)) {
                 await tcpSource.setDeviceTime(DateTime.now());
+                clockAdjusted = true;
               }
             }
           }
@@ -305,8 +330,12 @@ class AttendanceSyncService {
         // فوراً ونسحب سحباً كاملاً آمناً (منع التكرار بالـhash)، مع تسجيل تحذير.
         DateTime? effectiveSinceBase = lastSyncAt;
         if (lastSyncAt != null &&
-            lastSyncAt.isAfter(
-                DateTime.now().add(_futureCursorTolerance))) {
+            (clockAdjusted ||
+                lastSyncAt.isAfter(
+                    DateTime.now().add(_futureCursorTolerance)) ||
+                (reportedDeviceTime != null &&
+                    lastSyncAt.isAfter(
+                        reportedDeviceTime.add(_futureCursorTolerance))))) {
           notes.add(
             'تم تصفير كيرسور مستقبلي مسموم '
             '(${_fmtShort(lastSyncAt)}) — سيُعاد السحب الكامل',
@@ -436,6 +465,15 @@ class AttendanceSyncService {
           lastSyncAt: newSyncAt,
           status: syncStatus,
         );
+        try {
+          final activeServer = LocalHrApiServer.activeInstance;
+          if (activeServer != null) {
+            final snapshotDir = await SettingsService.getLocalHrSnapshotDir();
+            if (snapshotDir != null && snapshotDir.isNotEmpty) {
+              await activeServer.writeSnapshots(io.Directory(snapshotDir));
+            }
+          }
+        } catch (_) {}
       } catch (e) {
         error = _friendlySyncError(e, device);
         await _deviceDao.updateDeviceSyncState(
@@ -482,6 +520,294 @@ class AttendanceSyncService {
     }
   }
 
+  bool _isAutoCreatedPlaceholder(Staff? staff, String externalUserId) {
+    if (staff == null) return false;
+    final cleanName = staff.name.trim();
+    return staff.basicSalary == 0 &&
+        (cleanName == 'موظف $externalUserId' ||
+            cleanName == 'موظف ${externalUserId.trim()}' ||
+            (staff.notes != null &&
+                staff.notes!.contains('أُنشئ تلقائياً من جهاز البصمة')));
+  }
+
+  Future<void> _mergeStaffAttendanceRecords({
+    required String fromStaffId,
+    required String toStaffId,
+  }) async {
+    final db = _deviceDao.attachedDatabase;
+    final oldRows = await _staffDao.getAttendanceByStaff(fromStaffId);
+    for (final oldRow in oldRows) {
+      final targetRows =
+          await _staffDao.getAttendanceOnDate(toStaffId, oldRow.date);
+      if (targetRows.isEmpty) {
+        await (db.update(db.attendanceTable)
+              ..where((t) => t.id.equals(oldRow.id)))
+            .write(
+          AttendanceTableCompanion(
+            staffId: Value(toStaffId),
+            updatedAt: Value(DateTime.now()),
+          ),
+        );
+      } else {
+        final target = targetRows.first;
+        DateTime? mergedCheckIn;
+        if (target.checkInTime == null) {
+          mergedCheckIn = oldRow.checkInTime;
+        } else if (oldRow.checkInTime == null) {
+          mergedCheckIn = target.checkInTime;
+        } else {
+          mergedCheckIn = target.checkInTime!.isBefore(oldRow.checkInTime!)
+              ? target.checkInTime
+              : oldRow.checkInTime;
+        }
+
+        DateTime? mergedCheckOut;
+        if (target.checkOutTime == null) {
+          mergedCheckOut = oldRow.checkOutTime;
+        } else if (oldRow.checkOutTime == null) {
+          mergedCheckOut = target.checkOutTime;
+        } else {
+          mergedCheckOut = target.checkOutTime!.isAfter(oldRow.checkOutTime!)
+              ? target.checkOutTime
+              : oldRow.checkOutTime;
+        }
+
+        double? workingHours;
+        if (mergedCheckIn != null && mergedCheckOut != null) {
+          final diff =
+              mergedCheckOut.difference(mergedCheckIn).inMinutes / 60.0;
+          if (diff > 0) workingHours = double.parse(diff.toStringAsFixed(2));
+        }
+
+        await (db.update(db.attendanceTable)
+              ..where((t) => t.id.equals(target.id)))
+            .write(
+          AttendanceTableCompanion(
+            checkInTime: Value(mergedCheckIn),
+            checkOutTime: Value(mergedCheckOut),
+            status: target.status == 'absent' && mergedCheckIn != null
+                ? const Value('present')
+                : const Value.absent(),
+            workingHours: workingHours != null
+                ? Value(workingHours)
+                : const Value.absent(),
+            updatedAt: Value(DateTime.now()),
+          ),
+        );
+
+        await (db.delete(db.attendanceTable)
+              ..where((t) => t.id.equals(oldRow.id)))
+            .go();
+      }
+    }
+  }
+
+  /// يربط رقم بصمة بالموظف ذرياً على جميع الأجهزة النشطة وينقل أي حضور أو أحداث معلقة
+  Future<void> reconcileAndLinkBiometricId({
+    required String staffId,
+    required String externalUserId,
+    String? staffNameOnDevice,
+    String? cardNumber,
+    int? preferredDeviceId,
+  }) async {
+    final cleanExtId = externalUserId.trim();
+    if (cleanExtId.isEmpty) return;
+
+    final db = _deviceDao.attachedDatabase;
+    final targetDeviceIds = <int>{};
+
+    await db.transaction(() async {
+      var devices = await _deviceDao.getAllDevices();
+      if (devices.isEmpty) {
+        await _deviceDao.addDevice(
+          BiometricDevicesCompanion.insert(
+            deviceCode: 'FILE-IMPORT',
+            name: 'استيراد ملفات',
+            connectionType: 'file_import',
+            isActive: const Value(false),
+            createdAt: DateTime.now(),
+            updatedAt: DateTime.now(),
+          ),
+        );
+        devices = await _deviceDao.getAllDevices();
+      }
+
+      final activeTcpDevices = devices
+          .where((d) => d.isActive && d.connectionType == 'tcp_ip')
+          .toList();
+      final activeNonFileDevices = devices
+          .where((d) => d.isActive && d.connectionType != 'file_import')
+          .toList();
+      final realDevices =
+          activeTcpDevices.isNotEmpty ? activeTcpDevices : activeNonFileDevices;
+
+      for (final d in realDevices) {
+        targetDeviceIds.add(d.id);
+      }
+
+      if (preferredDeviceId != null) {
+        final prefDevice = devices.firstWhere(
+          (d) => d.id == preferredDeviceId,
+          orElse: () => devices.first,
+        );
+        final isPrefFileImport = prefDevice.connectionType == 'file_import';
+        final hasRealDevices = realDevices.isNotEmpty;
+
+        if (!isPrefFileImport || !hasRealDevices) {
+          targetDeviceIds.add(preferredDeviceId);
+        } else {
+          final existingPrefMapping = await (db.select(db.staffBiometricMappings)
+                ..where((t) =>
+                    t.deviceId.equals(preferredDeviceId) &
+                    t.staffId.equals(staffId)))
+              .getSingleOrNull();
+          if (existingPrefMapping != null) {
+            targetDeviceIds.add(preferredDeviceId);
+          }
+        }
+      }
+
+      final mappingsWithExtId = await (db.select(db.staffBiometricMappings)
+            ..where((t) => t.externalUserId.equals(cleanExtId)))
+          .get();
+      for (final m in mappingsWithExtId) {
+        targetDeviceIds.add(m.deviceId);
+      }
+
+      final mappingsWithStaffId = await (db.select(db.staffBiometricMappings)
+            ..where((t) => t.staffId.equals(staffId)))
+          .get();
+      for (final m in mappingsWithStaffId) {
+        targetDeviceIds.add(m.deviceId);
+      }
+
+      if (targetDeviceIds.isEmpty) {
+        final fallback = devices.firstWhere(
+          (d) => d.isActive,
+          orElse: () => devices.first,
+        );
+        targetDeviceIds.add(fallback.id);
+      }
+
+      final processedOldStaffIds = <String>{};
+      for (final row in mappingsWithExtId) {
+        if (row.staffId == staffId) continue;
+        final oldStaffId = row.staffId;
+        if (processedOldStaffIds.contains(oldStaffId)) continue;
+        processedOldStaffIds.add(oldStaffId);
+
+        final oldStaff = await _staffDao.getStaffById(oldStaffId);
+        final isPlaceholder = _isAutoCreatedPlaceholder(oldStaff, cleanExtId);
+        final isInactiveOrDeleted =
+            oldStaff == null || !oldStaff.isActive || oldStaff.status != 'active';
+
+        if (isPlaceholder || isInactiveOrDeleted) {
+          await _mergeStaffAttendanceRecords(
+            fromStaffId: oldStaffId,
+            toStaffId: staffId,
+          );
+
+          await (db.update(db.attendanceRawEvents)
+                ..where((t) =>
+                    t.externalUserId.equals(cleanExtId) &
+                    t.matchedStaffId.equals(oldStaffId)))
+              .write(
+            AttendanceRawEventsCompanion(
+              matchedStaffId: Value(staffId),
+              status: const Value('pending'),
+              processedAt: const Value(null),
+              errorMessage: const Value(null),
+            ),
+          );
+
+          await (db.delete(db.staffBiometricMappings)
+                ..where((t) =>
+                    t.staffId.equals(oldStaffId) &
+                    t.externalUserId.equals(cleanExtId)))
+              .go();
+
+          if (isPlaceholder) {
+            await _staffDao.deleteStaff(oldStaffId);
+          }
+        }
+      }
+
+      final now = DateTime.now();
+      for (final devId in targetDeviceIds) {
+        final existingByExt =
+            await _deviceDao.getMappingRecordByExternalId(devId, cleanExtId);
+        final existingForStaff = await (db.select(db.staffBiometricMappings)
+              ..where((t) => t.deviceId.equals(devId) & t.staffId.equals(staffId)))
+            .get();
+
+        if (existingByExt != null) {
+          await (db.update(db.staffBiometricMappings)
+                ..where((t) => t.id.equals(existingByExt.id)))
+              .write(
+            StaffBiometricMappingsCompanion(
+              staffId: Value(staffId),
+              enrollmentStatus: const Value('enrolled'),
+              deviceUserName: staffNameOnDevice != null
+                  ? Value(staffNameOnDevice)
+                  : const Value.absent(),
+              cardNumber: cardNumber != null
+                  ? Value(cardNumber)
+                  : const Value.absent(),
+              updatedAt: Value(now),
+            ),
+          );
+
+          for (final other in existingForStaff) {
+            if (other.id != existingByExt.id) {
+              await _deviceDao.deleteMapping(other.id);
+            }
+          }
+        } else if (existingForStaff.isNotEmpty) {
+          final firstStaffMap = existingForStaff.first;
+          await (db.update(db.staffBiometricMappings)
+                ..where((t) => t.id.equals(firstStaffMap.id)))
+              .write(
+            StaffBiometricMappingsCompanion(
+              externalUserId: Value(cleanExtId),
+              enrollmentStatus: const Value('enrolled'),
+              deviceUserName: staffNameOnDevice != null
+                  ? Value(staffNameOnDevice)
+                  : const Value.absent(),
+              cardNumber: cardNumber != null
+                  ? Value(cardNumber)
+                  : const Value.absent(),
+              updatedAt: Value(now),
+            ),
+          );
+
+          for (int i = 1; i < existingForStaff.length; i++) {
+            await _deviceDao.deleteMapping(existingForStaff[i].id);
+          }
+        } else {
+          await _deviceDao.addMapping(
+            StaffBiometricMappingsCompanion.insert(
+              staffId: staffId,
+              deviceId: devId,
+              externalUserId: cleanExtId,
+              deviceUserName: Value(staffNameOnDevice),
+              cardNumber: Value(cardNumber),
+              enrollmentStatus: 'enrolled',
+              enrolledAt: Value(now),
+              createdAt: now,
+              updatedAt: now,
+            ),
+          );
+        }
+
+        await _deviceDao.requeueUnmatchedEventsForExternalId(devId, cleanExtId);
+      }
+    });
+
+    for (final devId in targetDeviceIds) {
+      await processPendingEvents(devId);
+    }
+  }
+
   /// Processes raw events for a specific device, matches them to staff, and creates attendance records.
   Future<SyncResult> processPendingEvents(int deviceId) async {
     final retryableEvents = await _deviceDao.getRetryableEventsForDevice(
@@ -508,16 +834,46 @@ class AttendanceSyncService {
 
       if (mapping == null) {
         try {
-          await _autoCreateStaffForExternalId(
-            deviceId,
+          final anyMapping =
+              await _deviceDao.getEnrolledMappingByExternalIdAnyDevice(
             rawEvent.externalUserId,
           );
-          mapping = await _deviceDao.getMappingRecordByExternalId(
-            deviceId,
-            rawEvent.externalUserId,
-          );
+          if (anyMapping != null) {
+            final candidateStaff =
+                await _staffDao.getStaffById(anyMapping.staffId);
+            if (candidateStaff != null &&
+                candidateStaff.isActive &&
+                candidateStaff.status == 'active') {
+              final now = DateTime.now();
+              await _deviceDao.addMapping(
+                StaffBiometricMappingsCompanion.insert(
+                  staffId: candidateStaff.staffId,
+                  deviceId: deviceId,
+                  externalUserId: rawEvent.externalUserId,
+                  enrollmentStatus: 'enrolled',
+                  enrolledAt: Value(now),
+                  createdAt: now,
+                  updatedAt: now,
+                ),
+              );
+              mapping = await _deviceDao.getMappingRecordByExternalId(
+                deviceId,
+                rawEvent.externalUserId,
+              );
+            }
+          }
           if (mapping == null) {
-            throw StateError('mapping not created');
+            await _autoCreateStaffForExternalId(
+              deviceId,
+              rawEvent.externalUserId,
+            );
+            mapping = await _deviceDao.getMappingRecordByExternalId(
+              deviceId,
+              rawEvent.externalUserId,
+            );
+            if (mapping == null) {
+              throw StateError('mapping not created');
+            }
           }
         } catch (error) {
           await _markRetryError(rawEvent, error);
@@ -536,9 +892,109 @@ class AttendanceSyncService {
         continue;
       }
 
-      final staffId = mapping.staffId;
+      var staffId = mapping.staffId;
       try {
-        final staff = await _staffDao.getStaffById(staffId);
+        var staff = await _staffDao.getStaffById(staffId);
+        if (staff == null || !staff.isActive || staff.status != 'active') {
+          final allMaps = await (_deviceDao.attachedDatabase.select(
+                  _deviceDao.attachedDatabase.staffBiometricMappings)
+                ..where((t) =>
+                    t.externalUserId.equals(rawEvent.externalUserId) &
+                    t.enrollmentStatus.equals('enrolled')))
+              .get();
+          Staff? activeStaffCandidate;
+          for (final m in allMaps) {
+            if (m.staffId != staffId) {
+              final s = await _staffDao.getStaffById(m.staffId);
+              if (s != null && s.isActive && s.status == 'active') {
+                activeStaffCandidate = s;
+                break;
+              }
+            }
+          }
+
+          if (activeStaffCandidate != null) {
+            staff = activeStaffCandidate;
+            staffId = staff.staffId;
+            final now = DateTime.now();
+            await _deviceDao.updateMapping(
+              mapping.copyWith(
+                staffId: staffId,
+                updatedAt: now,
+              ),
+            );
+            mapping = await _deviceDao.getMappingRecordByExternalId(
+              deviceId,
+              rawEvent.externalUserId,
+            );
+          } else if (staff == null || staff.status == 'deleted') {
+            await _deviceDao.deleteMapping(mapping.id);
+            staffId = await _autoCreateStaffForExternalId(
+              deviceId,
+              rawEvent.externalUserId,
+            );
+            mapping = await _deviceDao.getMappingRecordByExternalId(
+              deviceId,
+              rawEvent.externalUserId,
+            );
+            staff = await _staffDao.getStaffById(staffId);
+          }
+        }
+
+        if (staff != null &&
+            _isAutoCreatedPlaceholder(staff, rawEvent.externalUserId)) {
+          final allMaps = await (_deviceDao.attachedDatabase.select(
+                  _deviceDao.attachedDatabase.staffBiometricMappings)
+                ..where((t) =>
+                    t.externalUserId.equals(rawEvent.externalUserId) &
+                    t.enrollmentStatus.equals('enrolled')))
+              .get();
+          Staff? namedStaffCandidate;
+          for (final m in allMaps) {
+            if (m.staffId != staffId) {
+              final s = await _staffDao.getStaffById(m.staffId);
+              if (s != null &&
+                  s.isActive &&
+                  s.status == 'active' &&
+                  !_isAutoCreatedPlaceholder(s, rawEvent.externalUserId)) {
+                namedStaffCandidate = s;
+                break;
+              }
+            }
+          }
+
+          if (namedStaffCandidate != null) {
+            final oldPlaceholderId = staffId;
+            staff = namedStaffCandidate;
+            staffId = staff.staffId;
+            await _mergeStaffAttendanceRecords(
+              fromStaffId: oldPlaceholderId,
+              toStaffId: staffId,
+            );
+            await (_deviceDao.attachedDatabase.update(
+                    _deviceDao.attachedDatabase.attendanceRawEvents)
+                  ..where((t) =>
+                      t.externalUserId.equals(rawEvent.externalUserId) &
+                      t.matchedStaffId.equals(oldPlaceholderId)))
+                .write(
+              AttendanceRawEventsCompanion(
+                matchedStaffId: Value(staffId),
+              ),
+            );
+            await _deviceDao.updateMapping(
+              mapping!.copyWith(
+                staffId: staffId,
+                updatedAt: DateTime.now(),
+              ),
+            );
+            mapping = await _deviceDao.getMappingRecordByExternalId(
+              deviceId,
+              rawEvent.externalUserId,
+            );
+            await _staffDao.deleteStaff(oldPlaceholderId);
+          }
+        }
+
         if (staff == null || !staff.isActive || staff.status != 'active') {
           await _markUnmatched(
             rawEvent,
@@ -693,11 +1149,19 @@ class AttendanceSyncService {
     required ScheduleConfig schedule,
   }) async {
     final date = _dateOnly(eventTime);
+    if (_isOvernightSchedule(schedule)) {
+      final cutoffMinutes =
+          AttendanceShiftBounds.overnightCheckoutCutoffMinutes(
+        workStartMinutes: schedule.workStartMinutesSinceMidnight,
+        workEndMinutes: schedule.workEndMinutesSinceMidnight,
+      );
+      return AttendanceShiftBounds.clockMinutes(eventTime) < cutoffMinutes
+          ? date.subtract(const Duration(days: 1))
+          : date;
+    }
     if (eventTime.hour >= 4) return date;
 
     final previousDate = date.subtract(const Duration(days: 1));
-    if (_isOvernightSchedule(schedule)) return previousDate;
-
     final previousRows = await _staffDao.getAttendanceOnDate(
       staffId,
       previousDate,
@@ -806,17 +1270,30 @@ class AttendanceSyncService {
   ) async {
     final from = _dateOnly(workDate);
     final nextDay = from.add(const Duration(days: 1));
-    final to = _isOvernightSchedule(schedule)
-        ? nextDay.add(const Duration(hours: 4, minutes: 1))
+    final isOvernight = _isOvernightSchedule(schedule);
+    final cutoffMinutes = isOvernight
+        ? AttendanceShiftBounds.overnightCheckoutCutoffMinutes(
+            workStartMinutes: schedule.workStartMinutesSinceMidnight,
+            workEndMinutes: schedule.workEndMinutesSinceMidnight,
+          )
+        : 4 * 60;
+    final windowStart = isOvernight
+        ? from.add(Duration(minutes: cutoffMinutes))
+        : from;
+    final windowEnd = isOvernight
+        ? nextDay.add(Duration(minutes: cutoffMinutes))
         : from.add(const Duration(hours: 28));
     final history = await _deviceDao.getMatchedEventsForStaff(
       staffId,
-      from,
-      to,
+      windowStart,
+      windowEnd,
     );
     final relevant = <AttendanceRawEvent>[];
 
     for (final event in history) {
+      if (isOvernight && !event.eventTime.isBefore(windowEnd)) {
+        continue;
+      }
       final linkedId = event.resultingAttendanceId;
       if (linkedId == null) {
         relevant.add(event);
@@ -824,9 +1301,9 @@ class AttendanceSyncService {
       }
       final eventDate = _dateOnly(event.eventTime);
       final isEarlyNextDay =
-          _isOvernightSchedule(schedule) &&
+          isOvernight &&
           eventDate == nextDay &&
-          event.eventTime.hour < 4;
+          AttendanceShiftBounds.clockMinutes(event.eventTime) < cutoffMinutes;
       final linkedAttendance = await _staffDao.getAttendanceById(linkedId);
       final isReparentableDeviceRow =
           linkedAttendance?.staffId == staffId &&
@@ -876,8 +1353,10 @@ class AttendanceSyncService {
   }
 
   bool _isOvernightSchedule(ScheduleConfig schedule) {
-    return schedule.workEndMinutesSinceMidnight <=
-        schedule.workStartMinutesSinceMidnight;
+    return AttendanceShiftBounds.isOvernightSchedule(
+      workStartMinutes: schedule.workStartMinutesSinceMidnight,
+      workEndMinutes: schedule.workEndMinutesSinceMidnight,
+    );
   }
 
   DateTime _scheduleEndFor(DateTime workDate, ScheduleConfig schedule) {
@@ -970,22 +1449,28 @@ class AttendanceSyncService {
     final thresholdBySchedule = scheduleEnd.subtract(
       _checkoutThresholdBeforeEnd,
     );
-    final checkoutThreshold = thresholdByDuration.isAfter(thresholdBySchedule)
+    final checkoutThreshold = thresholdByDuration.isBefore(thresholdBySchedule)
         ? thresholdByDuration
         : thresholdBySchedule;
 
     final checkoutCandidates = <_AttendanceCandidate>[];
     for (final event in retainedEvents) {
       if (event.eventTime.isAfter(checkin.time) &&
-          !event.eventTime.isBefore(checkoutThreshold)) {
+          !event.eventTime.isBefore(checkoutThreshold) &&
+          event.eventTime.difference(checkin.time) >= _minCheckoutAfterCheckIn) {
         checkoutCandidates.add(
           _AttendanceCandidate(time: event.eventTime, raw: event),
         );
       }
     }
     if (_isOvernightSchedule(schedule)) {
+      final cutoffMinutes =
+          AttendanceShiftBounds.overnightCheckoutCutoffMinutes(
+        workStartMinutes: schedule.workStartMinutesSinceMidnight,
+        workEndMinutes: schedule.workEndMinutesSinceMidnight,
+      );
       final nextDayStart = _dateOnly(workDate).add(const Duration(days: 1));
-      final earlyWindowEnd = nextDayStart.add(const Duration(hours: 4));
+      final earlyWindowEnd = nextDayStart.add(Duration(minutes: cutoffMinutes));
       for (final event in retainedEvents) {
         if (!event.eventTime.isBefore(nextDayStart) &&
             event.eventTime.isBefore(earlyWindowEnd) &&
@@ -1145,14 +1630,7 @@ class AttendanceSyncService {
       );
       if (existing != null) return existing.staffId;
 
-      final allStaff = await _staffDao.getAllStaff();
-      var maxId = 0;
-      for (final staff in allStaff) {
-        final numericId =
-            int.tryParse(staff.staffId.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
-        if (numericId > maxId) maxId = numericId;
-      }
-      final newStaffId = 'STAFF${(maxId + 1).toString().padLeft(4, '0')}';
+      final newStaffId = await _staffDao.generateNextStaffId();
       final now = DateTime.now();
 
       await _staffDao.addStaff(

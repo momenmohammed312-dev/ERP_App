@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
 import 'package:intl/intl.dart';
 import 'package:pos_offline_desktop/core/database/app_database.dart';
+import 'package:pos_offline_desktop/ui/widgets/pdf_preview_dialog.dart';
 import 'package:pos_offline_desktop/core/utils/pdf_bidi_helper.dart';
 
 /// Restored batch payroll printing (old batch slips page):
@@ -215,7 +215,13 @@ class StaffPayrollStatementGenerator {
         ],
       ),
     );
-    await Printing.layoutPdf(onLayout: (f) async => pdf.save());
+    if (!context.mounted) return;
+    await PdfPreviewDialog.presentPdf(
+      context: context,
+      title: 'كشف حساب كلي - $period',
+      fileName: 'payroll_all_$period.pdf',
+      buildPdf: (_) => pdf.save(),
+    );
   }
 
   /// مجاميع شريط الوثيقة من قيم Payroll المحفوظة (مصدر الحقيقة):
@@ -427,7 +433,13 @@ class StaffPayrollStatementGenerator {
       ),
     );
 
-    await Printing.layoutPdf(onLayout: (f) async => pdf.save());
+    if (!context.mounted) return;
+    await PdfPreviewDialog.presentPdf(
+      context: context,
+      title: 'مستند صرف رواتب مجمع - $period',
+      fileName: 'payroll_voucher_$voucherNo.pdf',
+      buildPdf: (_) => pdf.save(),
+    );
   }
 
   /// قسيمة مرتب فردية لموظف واحد
@@ -726,6 +738,12 @@ class StaffPayrollStatementGenerator {
       ),
     );
 
-    await Printing.layoutPdf(onLayout: (f) async => pdf.save());
+    if (!context.mounted) return;
+    await PdfPreviewDialog.presentPdf(
+      context: context,
+      title: 'قسائم الرواتب - $period',
+      fileName: 'payroll_slips_$period.pdf',
+      buildPdf: (_) => pdf.save(),
+    );
   }
 }

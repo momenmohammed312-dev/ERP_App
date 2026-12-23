@@ -5,9 +5,7 @@ Future<bool> showAdminPasswordGate(BuildContext context, AppDatabase db) async {
   final controller = TextEditingController();
   final result = await showDialog<bool>(
     context: context,
-    builder: (ctx) => Directionality(
-      textDirection: TextDirection.rtl,
-      child: AlertDialog(
+    builder: (ctx) => AlertDialog(
         title: const Row(children: [
           Icon(Icons.admin_panel_settings, color: Colors.orange),
           SizedBox(width: 8),
@@ -31,16 +29,15 @@ Future<bool> showAdminPasswordGate(BuildContext context, AppDatabase db) async {
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
           ElevatedButton(
             onPressed: () async {
-              final ok = await db.userDao.authenticate('admin', controller.text);
+              final ok = await db.userDao.authenticateAnyAdmin(controller.text);
               if (ctx.mounted) {
-                Navigator.pop(ctx, ok != null);
+                Navigator.pop(ctx, ok);
               }
             },
             child: const Text('تأكيد'),
           ),
         ],
       ),
-    ),
   );
   return result ?? false;
 }

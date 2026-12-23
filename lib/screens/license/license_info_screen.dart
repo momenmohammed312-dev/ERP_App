@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../services/license_entitlement.dart';
 import '../../services/license_manager.dart';
+import '../../services/online_license_service.dart';
+import 'activation_screen.dart';
 
 class LicenseInfoScreen extends StatefulWidget {
   const LicenseInfoScreen({super.key});
@@ -12,6 +15,7 @@ class LicenseInfoScreen extends StatefulWidget {
 class _LicenseInfoScreenState extends State<LicenseInfoScreen> {
   License? _license;
   bool _isLoading = true;
+  bool _isSyncing = false;
 
   @override
   void initState() {
@@ -23,10 +27,41 @@ class _LicenseInfoScreenState extends State<LicenseInfoScreen> {
     final licenseManager = LicenseManager();
     final license = await licenseManager.getCurrentLicense();
 
+    if (!mounted) return;
     setState(() {
       _license = license;
       _isLoading = false;
     });
+  }
+
+  Future<void> _refreshFromCloud() async {
+    final lic = _license;
+    if (lic == null || _isSyncing) return;
+    setState(() => _isSyncing = true);
+    try {
+      final result = await OnlineLicenseService().forceRefreshLicense(
+        lic.licenseKey,
+      );
+      if (!mounted) return;
+      await _loadLicenseInfo();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            result.message,
+            style: const TextStyle(fontFamily: 'NotoSansArabic'),
+          ),
+          backgroundColor: result.isAllowed
+              ? Colors.green.shade700
+              : result.status == OnlineLicenseStatus.offline
+                  ? Colors.orange.shade800
+                  : Colors.red.shade700,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isSyncing = false);
+    }
   }
 
   Color _getStatusColor() {
@@ -55,9 +90,11 @@ class _LicenseInfoScreenState extends State<LicenseInfoScreen> {
 
   String _getDurationText() {
     if (_license == null) return 'غير محدد';
+    if (_license!.isExpired) return 'منتهية';
 
     final days = _license!.daysRemaining;
     if (days >= 36500) return 'مدى الحياة';
+    if (days == 0) return 'أقل من يوم';
 
     final years = days ~/ 365;
     final remainingDays = days % 365;
@@ -117,7 +154,19 @@ class _LicenseInfoScreenState extends State<LicenseInfoScreen> {
             ),
             const SizedBox(height: 32),
             ElevatedButton.icon(
-              onPressed: () => context.go('/activation'),
+              onPressed: () {
+                final router = GoRouter.maybeOf(context);
+                if (router != null) {
+                  router.go('/activation');
+                } else {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const ActivationScreen(allowBack: false),
+                    ),
+                  );
+                }
+              },
               icon: const Icon(Icons.key),
               label: const Text('تفعيل الرخصة'),
               style: ElevatedButton.styleFrom(
@@ -359,6 +408,66 @@ class _LicenseInfoScreenState extends State<LicenseInfoScreen> {
                 ),
               ),
             ),
+
+          if (_license!.type != LicenseType.free &&
+              _license!.type != LicenseType.trial) ...[
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              height: 46,
+              child: OutlinedButton.icon(
+                onPressed: _isSyncing ? null : _refreshFromCloud,
+                icon: _isSyncing
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.cloud_sync_rounded),
+                label: Text(
+                  _isSyncing
+                      ? 'جاري تحديث الترخيص...'
+                      : 'تحديث الترخيص من السحابة',
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ),
+          ],
+
+          if (_license!.isExpired || _license!.type == LicenseType.trial) ...[
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: ElevatedButton.icon(
+                onPressed: () async {
+                  await Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => ActivationScreen(
+                        allowBack: !_license!.isExpired,
+                      ),
+                    ),
+                  );
+                  if (mounted) {
+                    await _loadLicenseInfo();
+                  }
+                },
+                icon: const Icon(Icons.workspace_premium_rounded),
+                label: const Text(
+                  'ترقية / تفعيل الرخصة',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.blue.shade800,
+                  foregroundColor: Colors.white,
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -410,20 +519,6 @@ class _LicenseInfoScreenState extends State<LicenseInfoScreen> {
     );
   }
 
-  String _getFeatureDisplayName(String feature) {
-    final featureNames = {
-      'pos': 'نقاط البيع',
-      'inventory': 'إدارة المخزون',
-      'customers': 'إدارة العملاء',
-      'suppliers': 'إدارة الموردين',
-      'reports': 'التقارير',
-      'accounting': 'المحاسبة',
-      'users': 'إدارة المستخدمين',
-      'backup': 'النسخ الاحتياطي',
-      'export': 'تصدير البيانات',
-      'admin': 'صلاحيات المدير',
-    };
-
-    return featureNames[feature] ?? feature;
-  }
+  String _getFeatureDisplayName(String feature) =>
+      LicenseEntitlement.arabicName(feature);
 }

@@ -1,10 +1,12 @@
 import 'dart:io';
+import 'package:flutter/widgets.dart' show BuildContext;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:intl/intl.dart';
 import 'package:pos_offline_desktop/core/database/app_database.dart';
 import 'package:pos_offline_desktop/core/services/settings_service.dart';
+import 'package:pos_offline_desktop/ui/widgets/pdf_preview_dialog.dart';
 
 class PurchasesPdfService {
   static pw.Font? _arabicFont;
@@ -17,7 +19,10 @@ class PurchasesPdfService {
     }
   }
 
-  static Future<void> generatePurchasesPdf(List<Purchase> purchases) async {
+  static Future<void> generatePurchasesPdf(
+    List<Purchase> purchases, {
+    BuildContext? context,
+  }) async {
     await _loadFonts();
 
     final businessName = await SettingsService.getBusinessName();
@@ -190,10 +195,12 @@ class PurchasesPdfService {
       ),
     );
 
-    await Printing.layoutPdf(
-      onLayout: (format) async => pdf.save(),
-      name:
-          'تقرير_المشتريات_${DateFormat('yyyy_MM_dd').format(DateTime.now())}.pdf',
+    final stamp = DateFormat('yyyy_MM_dd').format(DateTime.now());
+    await PdfPreviewDialog.presentPdf(
+      context: context != null && context.mounted ? context : null,
+      title: 'تقرير المشتريات',
+      fileName: 'تقرير_المشتريات_$stamp.pdf',
+      buildPdf: (_) => pdf.save(),
     );
   }
 

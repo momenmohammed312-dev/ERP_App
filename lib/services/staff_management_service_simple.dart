@@ -16,15 +16,7 @@ class StaffManagementService {
 
   // STAFF MANAGEMENT
 
-  Future<String> generateStaffId() async {
-    final existingStaff = await _dao.getAllStaff();
-    final maxId = existingStaff.fold<int>(0, (max, staff) {
-      final numericPart =
-          int.tryParse(staff.staffId.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
-      return max > numericPart ? max : numericPart;
-    });
-    return 'STAFF${(maxId + 1).toString().padLeft(4, '0')}';
-  }
+  Future<String> generateStaffId() => _dao.generateNextStaffId();
 
   Future<void> addNewStaff(
     User? user, {
@@ -161,6 +153,11 @@ class StaffManagementService {
   Future<void> terminateStaff(User? user, String staffId) async {
     PermissionValidator.requirePermission(user, Permission.editSettings, 'إنهاء خدمة موظف');
     await updateStaffInfo(user, staffId: staffId, status: 'terminated');
+  }
+
+  Future<void> deleteStaff(User? user, String staffId) async {
+    PermissionValidator.requirePermission(user, Permission.deleteEmployee, 'حذف موظف');
+    await _dao.deleteStaff(staffId);
   }
 
   // ATTENDANCE MANAGEMENT

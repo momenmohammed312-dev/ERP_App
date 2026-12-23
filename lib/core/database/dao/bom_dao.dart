@@ -167,6 +167,11 @@ class BomDao extends DatabaseAccessor<AppDatabase> with _$BomDaoMixin {
             'منتج نهائي مش خام',
           );
         case 'finished_product':
+        case 'semi_finished':
+        case 'custody_only':
+          // custody_only is valid in job-work / toll-manufacturing recipes
+          // (customer sends a piece for printing/embroidery and gets it back);
+          // semi_finished is valid for intermediate-stage recipes.
           break;
         case 'raw_material':
           // FEAT-007: custody flows produce the SAME product the
@@ -199,6 +204,9 @@ class BomDao extends DatabaseAccessor<AppDatabase> with _$BomDaoMixin {
               'منتج نهائي',
             );
           case 'raw_material':
+          case 'custody_only':
+            // Both factory raw materials and customer custody items are valid
+            // inputs in manufacturing / job-work recipes.
             break;
           case 'finished_product':
             throw ArgumentError(

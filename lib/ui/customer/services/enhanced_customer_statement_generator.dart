@@ -1,14 +1,15 @@
 import 'dart:io';
 import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/widgets.dart' show BuildContext;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
 import 'package:intl/intl.dart';
 import 'package:pos_offline_desktop/core/database/app_database.dart';
 import 'package:pos_offline_desktop/core/database/dao/ledger_dao.dart';
 import 'package:pos_offline_desktop/core/services/settings_service.dart';
 import 'package:pos_offline_desktop/core/services/invoice_number_formatter.dart';
 import 'package:pos_offline_desktop/core/utils/pdf_bidi_helper.dart';
+import 'package:pos_offline_desktop/ui/widgets/pdf_preview_dialog.dart';
 
 class EnhancedCustomerStatementGenerator {
   static Future<Map<String, pw.Font?>> _loadFonts() async {
@@ -135,6 +136,7 @@ class EnhancedCustomerStatementGenerator {
     required DateTime toDate,
     required double openingBalance,
     required double currentBalance,
+    BuildContext? context,
   }) async {
     final fonts = await _loadFonts();
     final pdf = pw.Document();
@@ -197,10 +199,12 @@ class EnhancedCustomerStatementGenerator {
       ),
     );
 
-    await Printing.layoutPdf(
-      onLayout: (PdfPageFormat format) => pdf.save(),
-      name: _b('كشف حساب عميل مفصل - $customerName'),
-      format: PdfPageFormat.a4,
+    await PdfPreviewDialog.presentPdf(
+      context: context != null && context.mounted ? context : null,
+      title: 'كشف حساب عميل مفصل - $customerName',
+      fileName: 'customer_statement_${customerId}_detailed.pdf',
+      buildPdf: (_) => pdf.save(),
+      initialPageFormat: PdfPageFormat.a4,
     );
   }
 
@@ -214,6 +218,7 @@ class EnhancedCustomerStatementGenerator {
     required DateTime toDate,
     required double openingBalance,
     required double currentBalance,
+    BuildContext? context,
   }) async {
     final fonts = await _loadFonts();
     final pdf = pw.Document();
@@ -268,10 +273,12 @@ class EnhancedCustomerStatementGenerator {
       ),
     );
 
-    await Printing.layoutPdf(
-      onLayout: (PdfPageFormat format) => pdf.save(),
-      name: _b('كشف حساب عميل مختصر - $customerName'),
-      format: PdfPageFormat.a4,
+    await PdfPreviewDialog.presentPdf(
+      context: context != null && context.mounted ? context : null,
+      title: 'كشف حساب عميل مختصر - $customerName',
+      fileName: 'customer_statement_${customerId}_summary.pdf',
+      buildPdf: (_) => pdf.save(),
+      initialPageFormat: PdfPageFormat.a4,
     );
   }
 

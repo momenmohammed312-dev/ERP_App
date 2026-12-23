@@ -176,12 +176,6 @@ abstract class AppLocalizations {
   /// **'Product List'**
   String get product_list;
 
-  /// No description provided for @add_product.
-  ///
-  /// In en, this message translates to:
-  /// **'Add Product'**
-  String get add_product;
-
   /// No description provided for @save_product.
   ///
   /// In en, this message translates to:
@@ -314,35 +308,17 @@ abstract class AppLocalizations {
   /// **'Address'**
   String get address;
 
-  /// No description provided for @add_customer.
-  ///
-  /// In en, this message translates to:
-  /// **'Add Customer'**
-  String get add_customer;
-
   /// No description provided for @save_customer.
   ///
   /// In en, this message translates to:
   /// **'Save Customer'**
   String get save_customer;
 
-  /// No description provided for @enter_valid_customer_name.
-  ///
-  /// In en, this message translates to:
-  /// **'Enter a valid customer name'**
-  String get enter_valid_customer_name;
-
   /// No description provided for @enter_valid_name.
   ///
   /// In en, this message translates to:
   /// **'Please enter a valid name'**
   String get enter_valid_name;
-
-  /// No description provided for @new_invoice.
-  ///
-  /// In en, this message translates to:
-  /// **'New Invoice'**
-  String get new_invoice;
 
   /// No description provided for @payment.
   ///
@@ -440,12 +416,6 @@ abstract class AppLocalizations {
   /// **'No customers available'**
   String get no_customers_available;
 
-  /// No description provided for @reports.
-  ///
-  /// In en, this message translates to:
-  /// **'Reports'**
-  String get reports;
-
   /// No description provided for @sales_report.
   ///
   /// In en, this message translates to:
@@ -469,18 +439,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Date Range'**
   String get date_range;
-
-  /// No description provided for @from_date.
-  ///
-  /// In en, this message translates to:
-  /// **'From Date'**
-  String get from_date;
-
-  /// No description provided for @to_date.
-  ///
-  /// In en, this message translates to:
-  /// **'To Date'**
-  String get to_date;
 
   /// No description provided for @generate_report.
   ///
@@ -679,6 +637,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Enter customer name'**
   String get enter_customer_name;
+
+  /// No description provided for @enter_valid_customer_name.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid customer name'**
+  String get enter_valid_customer_name;
 
   /// No description provided for @enter_total_amount.
   ///
@@ -1064,11 +1028,35 @@ abstract class AppLocalizations {
   /// **'Quick Actions'**
   String get quick_actions;
 
+  /// No description provided for @new_invoice.
+  ///
+  /// In en, this message translates to:
+  /// **'New Invoice'**
+  String get new_invoice;
+
+  /// No description provided for @add_customer.
+  ///
+  /// In en, this message translates to:
+  /// **'Add Customer'**
+  String get add_customer;
+
+  /// No description provided for @add_product.
+  ///
+  /// In en, this message translates to:
+  /// **'Add Product'**
+  String get add_product;
+
   /// No description provided for @pay.
   ///
   /// In en, this message translates to:
   /// **'Pay'**
   String get pay;
+
+  /// No description provided for @reports.
+  ///
+  /// In en, this message translates to:
+  /// **'Reports'**
+  String get reports;
 
   /// No description provided for @last_transactions.
   ///
@@ -1952,16 +1940,28 @@ abstract class AppLocalizations {
   /// **'Select Date Range'**
   String get select_date_range;
 
+  /// No description provided for @from_date.
+  ///
+  /// In en, this message translates to:
+  /// **'From Date'**
+  String get from_date;
+
+  /// No description provided for @to_date.
+  ///
+  /// In en, this message translates to:
+  /// **'To Date'**
+  String get to_date;
+
   /// No description provided for @receivable_label.
   ///
   /// In en, this message translates to:
-  /// **'Receivable / لنا'**
+  /// **'Receivable'**
   String get receivable_label;
 
   /// No description provided for @payable_label.
   ///
   /// In en, this message translates to:
-  /// **'Payable / علينا'**
+  /// **'Payable'**
   String get payable_label;
 
   /// No description provided for @export_success.
@@ -1975,6 +1975,1098 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Export error'**
   String get export_error;
+
+  /// AppBar title for the system settings screen.
+  ///
+  /// In en, this message translates to:
+  /// **'System Settings'**
+  String get system_settings;
+
+  /// Section header for theme and language preferences.
+  ///
+  /// In en, this message translates to:
+  /// **'Appearance & Preferences'**
+  String get appearance_and_preferences;
+
+  /// Subtitle explaining dark mode toggle in settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable dark theme to reduce eye strain while working'**
+  String get dark_mode_subtitle;
+
+  /// Title for language selection row in settings.
+  ///
+  /// In en, this message translates to:
+  /// **'App Language'**
+  String get app_language;
+
+  /// Subtitle explaining language selection in settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the interface language (Arabic or English)'**
+  String get app_language_subtitle;
+
+  /// Label for Arabic language option.
+  ///
+  /// In en, this message translates to:
+  /// **'العربية'**
+  String get language_arabic;
+
+  /// Label for English language option.
+  ///
+  /// In en, this message translates to:
+  /// **'English'**
+  String get language_english;
+
+  /// Title for print/PDF language selection row in settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Print & Invoice Language (PDF)'**
+  String get print_language;
+
+  /// Subtitle explaining print/PDF language selection in settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the language for printed receipts, invoices, and PDF reports'**
+  String get print_language_subtitle;
+
+  /// Option to follow the current app interface language for PDF/print output.
+  ///
+  /// In en, this message translates to:
+  /// **'Follow App'**
+  String get print_language_auto;
+
+  /// Error shown when username or password is wrong.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid username or password'**
+  String get login_invalid_credentials;
+
+  /// Error shown when a disabled user tries to log in.
+  ///
+  /// In en, this message translates to:
+  /// **'This account is disabled. Contact the administrator.'**
+  String get login_account_disabled;
+
+  /// Error shown when an account is temporarily locked.
+  ///
+  /// In en, this message translates to:
+  /// **'Account temporarily locked due to repeated failed attempts. Try again in {minutes} minutes.'**
+  String login_account_locked(int minutes);
+
+  /// Unexpected login failure message.
+  ///
+  /// In en, this message translates to:
+  /// **'Login error: {error}'**
+  String login_error_with_details(String error);
+
+  /// Dialog title when admin password is needed.
+  ///
+  /// In en, this message translates to:
+  /// **'Admin Permission Required'**
+  String get admin_permission_required;
+
+  /// Prompt asking for admin password before opening user management.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the admin (or super admin) password to manage users:'**
+  String get enter_admin_password_for_users;
+
+  /// Label for admin password input field.
+  ///
+  /// In en, this message translates to:
+  /// **'Admin Password'**
+  String get admin_password_label;
+
+  /// Generic confirm button label.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm'**
+  String get confirm;
+
+  /// Welcome heading on the login screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Welcome Back'**
+  String get welcome_back;
+
+  /// Subtitle on desktop login card.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to continue to your business management suite'**
+  String get login_subtitle_desktop;
+
+  /// Subtitle on mobile login card.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to continue'**
+  String get login_subtitle_mobile;
+
+  /// Short localized brand name.
+  ///
+  /// In en, this message translates to:
+  /// **'MADAR'**
+  String get brand_short_name;
+
+  /// Tagline shown under the MADAR brand.
+  ///
+  /// In en, this message translates to:
+  /// **'Business Management Suite'**
+  String get brand_tagline;
+
+  /// Motto shown on login branding panel.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage. Operate. Grow.'**
+  String get brand_motto;
+
+  /// Feature pill on login branding panel.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline Desktop System'**
+  String get offline_desktop_system;
+
+  /// Security pill on login branding panel.
+  ///
+  /// In en, this message translates to:
+  /// **'Encrypted Local Database'**
+  String get encrypted_local_database;
+
+  /// Compact brand title on mobile login card.
+  ///
+  /// In en, this message translates to:
+  /// **'MADAR'**
+  String get brand_compact_title;
+
+  /// Label for username input.
+  ///
+  /// In en, this message translates to:
+  /// **'Username'**
+  String get username;
+
+  /// Tooltip for clear username icon button.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear username'**
+  String get clear_username;
+
+  /// Validation error when username is empty.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter username'**
+  String get enter_username_error;
+
+  /// Label for password input.
+  ///
+  /// In en, this message translates to:
+  /// **'Password'**
+  String get password;
+
+  /// Validation error when password is empty.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter password'**
+  String get enter_password_error;
+
+  /// Checkbox label on login screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Remember me on this device (auto sign-in on launch)'**
+  String get remember_me_device;
+
+  /// Button label to open support contact dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Contact Support'**
+  String get contact_methods;
+
+  /// Button label to open user management.
+  ///
+  /// In en, this message translates to:
+  /// **'User Management'**
+  String get user_management;
+
+  /// Footer hint on login screen for password resets.
+  ///
+  /// In en, this message translates to:
+  /// **'To reset your password, contact your admin or support ({phone})'**
+  String reset_password_support_hint(String phone);
+
+  /// App bar brand title.
+  ///
+  /// In en, this message translates to:
+  /// **'MADAR ERP'**
+  String get brand_erp_title;
+
+  /// Staff navigation tab label.
+  ///
+  /// In en, this message translates to:
+  /// **'Staff'**
+  String get tab_staff;
+
+  /// Staff reports navigation tab label.
+  ///
+  /// In en, this message translates to:
+  /// **'Staff Reports'**
+  String get tab_staff_reports;
+
+  /// Cash custody navigation tab label.
+  ///
+  /// In en, this message translates to:
+  /// **'Cash Custody'**
+  String get tab_cash_custody;
+
+  /// Snackbar warning when license expires in less than 1 day.
+  ///
+  /// In en, this message translates to:
+  /// **'Alert: Less than a day remaining before license expiry. Please renew.'**
+  String get license_expiry_warning_under_day;
+
+  /// Snackbar warning when license expires in a few days.
+  ///
+  /// In en, this message translates to:
+  /// **'Alert: {days} days remaining before license expiry. Please renew.'**
+  String license_expiry_warning_days(int days);
+
+  /// Tooltip for smart notifications bell icon.
+  ///
+  /// In en, this message translates to:
+  /// **'Smart Notifications'**
+  String get smart_notifications;
+
+  /// Tooltip for logout button.
+  ///
+  /// In en, this message translates to:
+  /// **'Logout'**
+  String get logout;
+
+  /// Badge showing unread smart alerts count.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} Alerts'**
+  String unread_alerts_count(int count);
+
+  /// Body text of smart advisor alert banner on dashboard.
+  ///
+  /// In en, this message translates to:
+  /// **'There are proactive smart alerts requiring your attention in inventory or finances.'**
+  String get smart_alerts_banner_body;
+
+  /// Action label on smart alerts banner.
+  ///
+  /// In en, this message translates to:
+  /// **'View Details'**
+  String get view_details_arrow;
+
+  /// Subtitle on quick action card for New Invoice.
+  ///
+  /// In en, this message translates to:
+  /// **'Create and print sales invoice'**
+  String get new_invoice_subtitle;
+
+  /// Subtitle on quick action card for Customers.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage and track customer accounts'**
+  String get customers_action_subtitle;
+
+  /// Subtitle on quick action card for Products.
+  ///
+  /// In en, this message translates to:
+  /// **'Inventory, prices, and items'**
+  String get products_action_subtitle;
+
+  /// Error snackbar when creating an invoice while the day is closed.
+  ///
+  /// In en, this message translates to:
+  /// **'Please open the day first from the Cashier tab'**
+  String get open_day_first_from_cashier;
+
+  /// Snackbar action to switch to the Cashier tab.
+  ///
+  /// In en, this message translates to:
+  /// **'Go to Cashier'**
+  String get go_to_cashier;
+
+  /// Chip label when damaged goods module is locked by license.
+  ///
+  /// In en, this message translates to:
+  /// **'Damaged Goods (Locked)'**
+  String get damaged_goods_locked;
+
+  /// Snackbar shown when tapping locked damaged goods chip.
+  ///
+  /// In en, this message translates to:
+  /// **'Damaged goods module is not enabled in your license.'**
+  String get damaged_goods_module_locked_msg;
+
+  /// Chip label for damaged goods screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Damaged Goods'**
+  String get damaged_goods;
+
+  /// Chip label when manufacturing module is locked by license.
+  ///
+  /// In en, this message translates to:
+  /// **'Manufacturing (Locked)'**
+  String get manufacturing_locked;
+
+  /// Snackbar shown when tapping locked manufacturing chip.
+  ///
+  /// In en, this message translates to:
+  /// **'Manufacturing module is not available in your current license.'**
+  String get manufacturing_module_locked_msg;
+
+  /// Chip label for manufacturing orders screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Manufacturing'**
+  String get manufacturing;
+
+  /// Chip label for empty crate tracking.
+  ///
+  /// In en, this message translates to:
+  /// **'Crates (Barneka)'**
+  String get barneka;
+
+  /// Chip label for vegetable shipments.
+  ///
+  /// In en, this message translates to:
+  /// **'Shipments'**
+  String get shipments;
+
+  /// Chip label for crates due from customers.
+  ///
+  /// In en, this message translates to:
+  /// **'Crates Due'**
+  String get barnikas_due;
+
+  /// Chip label for customer debts.
+  ///
+  /// In en, this message translates to:
+  /// **'Customer Receivables'**
+  String get customer_debts;
+
+  /// Chip label for Excel import.
+  ///
+  /// In en, this message translates to:
+  /// **'Import Excel'**
+  String get import_excel;
+
+  /// Dashboard summary card label for purchases.
+  ///
+  /// In en, this message translates to:
+  /// **'Purchases'**
+  String get purchases_label;
+
+  /// Dashboard summary card label for expenses.
+  ///
+  /// In en, this message translates to:
+  /// **'Expenses'**
+  String get expenses_short_label;
+
+  /// Dashboard KPI card for crates in stock.
+  ///
+  /// In en, this message translates to:
+  /// **'Crates in Stock'**
+  String get barnikas_in_stock;
+
+  /// Dashboard KPI card for credit receivables.
+  ///
+  /// In en, this message translates to:
+  /// **'Credit Receivables'**
+  String get credit_receivables;
+
+  /// Dashboard KPI card for expected cash.
+  ///
+  /// In en, this message translates to:
+  /// **'Expected Cash'**
+  String get expected_cash;
+
+  /// Dashboard KPI card for supplier payables.
+  ///
+  /// In en, this message translates to:
+  /// **'Due to Suppliers'**
+  String get due_to_suppliers;
+
+  /// Display name for free license.
+  ///
+  /// In en, this message translates to:
+  /// **'Free Edition'**
+  String get license_type_free;
+
+  /// Display name for trial license.
+  ///
+  /// In en, this message translates to:
+  /// **'Trial Edition'**
+  String get license_type_trial;
+
+  /// Display name for basic license.
+  ///
+  /// In en, this message translates to:
+  /// **'Basic'**
+  String get license_type_basic;
+
+  /// Display name for standard license.
+  ///
+  /// In en, this message translates to:
+  /// **'Standard'**
+  String get license_type_standard;
+
+  /// Display name for professional license.
+  ///
+  /// In en, this message translates to:
+  /// **'Professional'**
+  String get license_type_professional;
+
+  /// Display name for enterprise license.
+  ///
+  /// In en, this message translates to:
+  /// **'Enterprise'**
+  String get license_type_enterprise;
+
+  /// Short chip label when license is expired.
+  ///
+  /// In en, this message translates to:
+  /// **'Expired'**
+  String get license_expired_short;
+
+  /// Short badge for minute-based trial.
+  ///
+  /// In en, this message translates to:
+  /// **'Trial: {minutes}m'**
+  String trial_minutes_short(int minutes);
+
+  /// Short badge for second-based trial.
+  ///
+  /// In en, this message translates to:
+  /// **'Trial: {seconds}s'**
+  String trial_seconds_short(int seconds);
+
+  /// Short label when less than 1 day remains.
+  ///
+  /// In en, this message translates to:
+  /// **'< 1 day'**
+  String get less_than_one_day;
+
+  /// Short badge for day-based trial.
+  ///
+  /// In en, this message translates to:
+  /// **'Trial: {days}d'**
+  String trial_days_short(int days);
+
+  /// Short badge for days remaining.
+  ///
+  /// In en, this message translates to:
+  /// **'{days}d'**
+  String days_short(int days);
+
+  /// Full text indicating license has expired.
+  ///
+  /// In en, this message translates to:
+  /// **'Expired'**
+  String get license_expired_full;
+
+  /// Full text indicating permanent free license.
+  ///
+  /// In en, this message translates to:
+  /// **'Lifetime'**
+  String get license_lifetime;
+
+  /// Minutes and seconds remaining.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes}m {seconds}s'**
+  String duration_minutes_seconds(int minutes, int seconds);
+
+  /// Seconds remaining.
+  ///
+  /// In en, this message translates to:
+  /// **'{seconds}s'**
+  String duration_seconds(int seconds);
+
+  /// Dialog title for license status.
+  ///
+  /// In en, this message translates to:
+  /// **'License Status'**
+  String get license_status_title;
+
+  /// License type line in dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Type: {type}'**
+  String license_type_line(String type);
+
+  /// Licensed company line in dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Entity: {company}'**
+  String license_entity_line(String company);
+
+  /// License expiry date line in dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Expires: {date}'**
+  String license_expiry_line(String date);
+
+  /// License remaining time line in dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Remaining: {remaining}'**
+  String license_remaining_line(String remaining);
+
+  /// Button label to activate or upgrade license.
+  ///
+  /// In en, this message translates to:
+  /// **'Upgrade / Activate License'**
+  String get upgrade_or_activate_license;
+
+  /// Section title for store/business profile in settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Business Information (Invoice Header & Identity)'**
+  String get business_info_section_title;
+
+  /// Label when a store logo is set.
+  ///
+  /// In en, this message translates to:
+  /// **'Current Business Logo'**
+  String get current_store_logo;
+
+  /// Helper text explaining where the logo is printed.
+  ///
+  /// In en, this message translates to:
+  /// **'Appears at the top of A4 and thermal invoices'**
+  String get logo_header_hint;
+
+  /// Button to change logo.
+  ///
+  /// In en, this message translates to:
+  /// **'Change'**
+  String get change;
+
+  /// Tooltip to remove business logo.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove Logo'**
+  String get remove_logo;
+
+  /// Label when no logo is configured.
+  ///
+  /// In en, this message translates to:
+  /// **'No business logo selected'**
+  String get no_store_logo_selected;
+
+  /// Helper text when no logo is configured.
+  ///
+  /// In en, this message translates to:
+  /// **'Add your logo for a professional header on printed invoices'**
+  String get add_logo_hint;
+
+  /// Button to pick a business logo.
+  ///
+  /// In en, this message translates to:
+  /// **'Add Logo'**
+  String get add_logo;
+
+  /// Input label for store/business name.
+  ///
+  /// In en, this message translates to:
+  /// **'Business Name'**
+  String get business_name_label;
+
+  /// Input label for optional tax/VAT number.
+  ///
+  /// In en, this message translates to:
+  /// **'Tax Number (Optional)'**
+  String get tax_number_optional_label;
+
+  /// Input label for invoice footer note.
+  ///
+  /// In en, this message translates to:
+  /// **'Invoice Footer Message (Thank you or return policy)'**
+  String get invoice_footer_label;
+
+  /// Input label for store page URL.
+  ///
+  /// In en, this message translates to:
+  /// **'Store Page URL (Printed as QR on barcode labels)'**
+  String get store_page_qr_label;
+
+  /// Save button for business profile.
+  ///
+  /// In en, this message translates to:
+  /// **'Save Business Information'**
+  String get save_business_info;
+
+  /// Section title for Supabase multi-device sync.
+  ///
+  /// In en, this message translates to:
+  /// **'Multi-Device Cloud Sync'**
+  String get cloud_sync_section_title;
+
+  /// Description of multi-device cloud sync.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync products, invoices, and inventory in real time across your branches and devices.'**
+  String get cloud_sync_description;
+
+  /// Input label for device location identifier.
+  ///
+  /// In en, this message translates to:
+  /// **'Current Device / Branch ID'**
+  String get device_location_id_label;
+
+  /// Example hint for device location identifier.
+  ///
+  /// In en, this message translates to:
+  /// **'Example: Branch-Main-POS1'**
+  String get device_location_id_hint;
+
+  /// Button to save device location ID.
+  ///
+  /// In en, this message translates to:
+  /// **'Save ID'**
+  String get save_id;
+
+  /// Button text while manual sync is running.
+  ///
+  /// In en, this message translates to:
+  /// **'Syncing...'**
+  String get syncing_now;
+
+  /// Button text to trigger manual sync.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync Now'**
+  String get sync_now;
+
+  /// Label showing last periodic sync timestamp.
+  ///
+  /// In en, this message translates to:
+  /// **'Last auto-sync: {timestamp}'**
+  String last_auto_sync_label(String timestamp);
+
+  /// Status when periodic sync has not run yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Not run yet'**
+  String get not_run_yet;
+
+  /// Label showing last manual/completed sync timestamp.
+  ///
+  /// In en, this message translates to:
+  /// **'Last sync: {timestamp}'**
+  String last_sync_label(String timestamp);
+
+  /// Status when cloud sync has never completed.
+  ///
+  /// In en, this message translates to:
+  /// **'Not synced yet'**
+  String get not_synced_yet;
+
+  /// Combined sync status line showing last run and pending count.
+  ///
+  /// In en, this message translates to:
+  /// **'{lastRun} | Pending: {count} records'**
+  String sync_status_line(String lastRun, int count);
+
+  /// Section title for users, backup, and about.
+  ///
+  /// In en, this message translates to:
+  /// **'System & Data Management'**
+  String get system_data_management_title;
+
+  /// Settings tile title for user management.
+  ///
+  /// In en, this message translates to:
+  /// **'Users & Permissions'**
+  String get users_and_permissions_title;
+
+  /// Settings tile subtitle for user management.
+  ///
+  /// In en, this message translates to:
+  /// **'Add cashiers and managers and configure role permissions precisely'**
+  String get users_and_permissions_subtitle;
+
+  /// Settings tile title for backup and restore.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup & Restore (Google Drive & Local)'**
+  String get backup_and_restore_title;
+
+  /// Settings tile subtitle for backup and restore.
+  ///
+  /// In en, this message translates to:
+  /// **'Encrypt and back up databases locally and to the cloud with a recovery key'**
+  String get backup_and_restore_subtitle;
+
+  /// Settings tile title for About & Support.
+  ///
+  /// In en, this message translates to:
+  /// **'About MADAR ERP & Contact'**
+  String get about_madar_title;
+
+  /// Settings tile subtitle showing version, developer, and support phone.
+  ///
+  /// In en, this message translates to:
+  /// **'{version} • Developed by {developer} • {phone}'**
+  String about_madar_subtitle(String version, String developer, String phone);
+
+  /// Section title for Smart Analytics settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Smart Advisor & Analytics'**
+  String get smart_advisor_section_title;
+
+  /// Switch title for enabling Smart Analytics.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable Smart Analytics & Proactive Alerts'**
+  String get enable_smart_analytics_title;
+
+  /// Switch subtitle for Smart Analytics.
+  ///
+  /// In en, this message translates to:
+  /// **'Forecast stock-out dates, detect shift anomalies, and alert on inactive customers automatically'**
+  String get enable_smart_analytics_subtitle;
+
+  /// Label for optional Gemini API key.
+  ///
+  /// In en, this message translates to:
+  /// **'Free Gemini API Key (Optional for executive summary)'**
+  String get gemini_api_key_label;
+
+  /// Subtitle explaining Gemini API key.
+  ///
+  /// In en, this message translates to:
+  /// **'100% free from Google AI Studio (no credit card) for human-friendly morning summaries'**
+  String get gemini_api_key_subtitle;
+
+  /// Tooltip for saving API key.
+  ///
+  /// In en, this message translates to:
+  /// **'Save Key'**
+  String get save_key;
+
+  /// Snackbar after saving Gemini API key.
+  ///
+  /// In en, this message translates to:
+  /// **'Gemini key saved successfully'**
+  String get gemini_key_saved;
+
+  /// Section title for license status in settings.
+  ///
+  /// In en, this message translates to:
+  /// **'License & Upgrade'**
+  String get license_and_upgrade_title;
+
+  /// Loading state title for license card.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking license status...'**
+  String get checking_license_status;
+
+  /// Loading state subtitle for license card.
+  ///
+  /// In en, this message translates to:
+  /// **'Please wait a moment...'**
+  String get please_wait_moment;
+
+  /// Title when running permanent free license.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlocked Free Edition'**
+  String get free_unlocked_version;
+
+  /// Subtitle for permanent free license.
+  ///
+  /// In en, this message translates to:
+  /// **'All features available with no time limit'**
+  String get all_features_unlimited;
+
+  /// Button label to activate a paid license.
+  ///
+  /// In en, this message translates to:
+  /// **'Activate Paid License'**
+  String get activate_paid_license;
+
+  /// Title when no license is present.
+  ///
+  /// In en, this message translates to:
+  /// **'No active license'**
+  String get no_active_license;
+
+  /// Subtitle when no license is present.
+  ///
+  /// In en, this message translates to:
+  /// **'Please activate using an activation key or (.madarlicense) file'**
+  String get activate_license_instructions;
+
+  /// Button label when no license is present.
+  ///
+  /// In en, this message translates to:
+  /// **'Activate License Now'**
+  String get activate_license_now;
+
+  /// Title when a trial license has expired.
+  ///
+  /// In en, this message translates to:
+  /// **'Trial Period Ended{trialInfo}'**
+  String trial_ended_title(String trialInfo);
+
+  /// Title when a paid license has expired.
+  ///
+  /// In en, this message translates to:
+  /// **'License Expired'**
+  String get license_expired_title;
+
+  /// Subtitle shown when license expired.
+  ///
+  /// In en, this message translates to:
+  /// **'Expired on {date} • Your data is safe and you can upgrade immediately'**
+  String expired_on_preserve_data(String date);
+
+  /// Button label when license is expired.
+  ///
+  /// In en, this message translates to:
+  /// **'Upgrade & Activate Now'**
+  String get upgrade_and_activate_now;
+
+  /// Parenthetical trial length in minutes.
+  ///
+  /// In en, this message translates to:
+  /// **' ({minutes} min)'**
+  String trial_minutes_badge(int minutes);
+
+  /// Parenthetical trial length in days.
+  ///
+  /// In en, this message translates to:
+  /// **' ({days} days)'**
+  String trial_days_badge(int days);
+
+  /// Word indicating trial ended.
+  ///
+  /// In en, this message translates to:
+  /// **'Ended'**
+  String get ended_word;
+
+  /// Remaining trial time in minutes and seconds.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes} min {seconds} sec remaining'**
+  String remaining_minutes_seconds(int minutes, int seconds);
+
+  /// Remaining trial time in seconds.
+  ///
+  /// In en, this message translates to:
+  /// **'{seconds} sec remaining'**
+  String remaining_seconds(int seconds);
+
+  /// Remaining time under 24 hours.
+  ///
+  /// In en, this message translates to:
+  /// **'Less than a day remaining'**
+  String get remaining_less_than_day;
+
+  /// Remaining days.
+  ///
+  /// In en, this message translates to:
+  /// **'{days} days remaining'**
+  String remaining_days(int days);
+
+  /// Title for active trial license.
+  ///
+  /// In en, this message translates to:
+  /// **'Trial Period{trialInfo} — {remaining}'**
+  String trial_period_status(String trialInfo, String remaining);
+
+  /// Subtitle for active trial license.
+  ///
+  /// In en, this message translates to:
+  /// **'Expires on {date} • Upgrading preserves all your data'**
+  String expires_on_keep_data(String date);
+
+  /// Button label to upgrade from trial.
+  ///
+  /// In en, this message translates to:
+  /// **'Upgrade to Paid Edition'**
+  String get upgrade_to_paid;
+
+  /// Title for active paid license.
+  ///
+  /// In en, this message translates to:
+  /// **'Active License ({type}) — {remaining}'**
+  String active_license_status(String type, String remaining);
+
+  /// Subtitle for permanent active license.
+  ///
+  /// In en, this message translates to:
+  /// **'Permanent license active on this device'**
+  String get permanent_license_on_device;
+
+  /// Subtitle showing license expiry date.
+  ///
+  /// In en, this message translates to:
+  /// **'Expires on {date}'**
+  String expires_on_date(String date);
+
+  /// Button label to renew or replace active license.
+  ///
+  /// In en, this message translates to:
+  /// **'Renew / Change License'**
+  String get renew_or_change_license;
+
+  /// Button label to open license info screen.
+  ///
+  /// In en, this message translates to:
+  /// **'License Details'**
+  String get license_details_btn;
+
+  /// Snackbar after saving device location ID.
+  ///
+  /// In en, this message translates to:
+  /// **'Device ID saved successfully'**
+  String get device_id_saved;
+
+  /// Snackbar when manual sync runs offline.
+  ///
+  /// In en, this message translates to:
+  /// **'No internet connection — sync skipped'**
+  String get no_internet_no_sync;
+
+  /// Snackbar summarizing manual sync results.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploaded: {synced} | Downloaded: {pulled} | Failed: {failed}'**
+  String sync_summary_result(int synced, int pulled, int failed);
+
+  /// Snackbar when manual sync fails.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync error: {error}'**
+  String sync_error_message(String error);
+
+  /// Snackbar after saving store profile.
+  ///
+  /// In en, this message translates to:
+  /// **'Business information saved successfully'**
+  String get business_info_saved;
+
+  /// Snackbar when saving store profile fails.
+  ///
+  /// In en, this message translates to:
+  /// **'Save error: {error}'**
+  String save_error_message(String error);
+
+  /// AppBar title of About screen.
+  ///
+  /// In en, this message translates to:
+  /// **'About MADAR — MADAR ERP'**
+  String get about_madar_app_bar;
+
+  /// Localized version label.
+  ///
+  /// In en, this message translates to:
+  /// **'Version 1.0.0'**
+  String get madar_version_label;
+
+  /// Tagline under app title on About screen.
+  ///
+  /// In en, this message translates to:
+  /// **'{version} • Integrated POS & Accounting System'**
+  String about_tagline(String version);
+
+  /// Overview card title on About screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Overview'**
+  String get overview_title;
+
+  /// Overview card content on About screen.
+  ///
+  /// In en, this message translates to:
+  /// **'An integrated POS and business operations system running locally offline.\nEncrypted local SQLite database with secure cloud & local backup.\nFull support for Arabic (RTL) & English (LTR) with light and dark themes.'**
+  String get overview_body;
+
+  /// Features card title on About screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Features'**
+  String get features_title;
+
+  /// Features list on About screen.
+  ///
+  /// In en, this message translates to:
+  /// **'• Invoices: Cash / Credit / Suppliers & Returns\n• Inventory, Products, Damaged Goods & Stocktaking\n• Customer & Supplier Accounting (General Ledger)\n• Comprehensive Reports: PDF / Excel\n• Staff Management: Payroll / Attendance / Vacations\n• Multi-level Role & Permission System\n• Encrypted Automatic Backup\n• Device-bound Licensing'**
+  String get features_body;
+
+  /// Contact card/dialog title.
+  ///
+  /// In en, this message translates to:
+  /// **'Contact & Technical Support'**
+  String get contact_and_support_title;
+
+  /// Copyright notice on About screen.
+  ///
+  /// In en, this message translates to:
+  /// **'© 2026 {developer} — All Rights Reserved'**
+  String copyright_notice(String developer);
+
+  /// Snackbar after copying contact info.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied {label}: {value}'**
+  String copied_label_value(String label, String value);
+
+  /// Header of inline contact support box.
+  ///
+  /// In en, this message translates to:
+  /// **'Technical Support & Contact ({developer})'**
+  String support_and_contact_header(String developer);
+
+  /// Title for phone/WhatsApp contact row.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone / WhatsApp'**
+  String get phone_whatsapp_label;
+
+  /// Subtitle in contact dialog when showing About header.
+  ///
+  /// In en, this message translates to:
+  /// **'{version} • Developed by {developer}'**
+  String about_version_developer(String version, String developer);
+
+  /// Subtitle in contact dialog for support.
+  ///
+  /// In en, this message translates to:
+  /// **'For help or account recovery, contact {developer}'**
+  String support_help_subtitle(String developer);
+
+  /// Short description in About contact dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Integrated POS, accounting, and inventory system — runs locally with high speed and reliability.'**
+  String get about_short_desc;
+
+  /// Hint at bottom of contact dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap any contact method to copy it directly.'**
+  String get tap_to_copy_hint;
+
+  /// Tooltip on copy icon button.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get copy_tooltip;
+
+  /// Primary submit button text on the login screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Login'**
+  String get login_submit;
 }
 
 class _AppLocalizationsDelegate

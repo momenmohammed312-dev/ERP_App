@@ -1,4 +1,4 @@
-#include <flutter/dart_project.h>
+﻿#include <flutter/dart_project.h>
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
 
@@ -75,7 +75,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                    L"\n\nMissing file in program folder: " + missing +
                    L"\nPlease reinstall the application completely.")
                       .c_str(),
-                  L"POS System - ملف ناقص / Missing file",
+                  L"MADAR ERP - ملف ناقص / Missing file",
                   MB_OK | MB_ICONERROR);
     return EXIT_FAILURE;
   }
@@ -100,7 +100,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 720);
-  if (!window.Create(L"pos_offline_desktop", origin, size)) {
+  if (!window.Create(L"MADAR ERP", origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);

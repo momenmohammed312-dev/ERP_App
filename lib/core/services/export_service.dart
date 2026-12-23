@@ -13,6 +13,7 @@ import 'package:pos_offline_desktop/core/database/app_database.dart';
 import 'package:pos_offline_desktop/core/utils/arabic_helper.dart';
 import 'package:pos_offline_desktop/core/models/report_dtos.dart';
 import 'package:pos_offline_desktop/ui/customer/services/enhanced_customer_statement_generator.dart';
+import 'package:pos_offline_desktop/ui/widgets/pdf_preview_dialog.dart';
 
 class ExportService {
   static const String _branding = 'Developed by MO2';
@@ -306,9 +307,10 @@ class ExportService {
   Future<void> _saveAndPrintPdf(pw.Document pdf, String fileName) async {
     final bytes = await pdf.save();
     try {
-      await Printing.layoutPdf(
-        onLayout: (format) async => bytes,
-        name: fileName,
+      await PdfPreviewDialog.presentPdf(
+        title: fileName.replaceAll('.pdf', ''),
+        fileName: fileName,
+        buildPdf: (_) async => bytes,
       );
     } catch (e) {
       debugPrint('Print error: $e');
@@ -791,12 +793,13 @@ class ExportService {
 
     final output = await pdf.save();
 
-    // Try different printing approaches
+    // Present in-app preview, falling back to share or local file on error.
     try {
-      await Printing.layoutPdf(
-        onLayout: (PdfPageFormat format) async => output,
-        name:
-            'cash_report_${DateFormat('yyyyMMdd_HHmmss').format(DateTime.now())}',
+      await PdfPreviewDialog.presentPdf(
+        title: 'تقرير النقدية اليومي',
+        fileName:
+            'cash_report_${DateFormat('yyyyMMdd_HHmmss').format(DateTime.now())}.pdf',
+        buildPdf: (_) async => output,
       );
     } catch (e) {
       try {
@@ -1044,9 +1047,10 @@ class ExportService {
     );
 
     final output = await pdf.save();
-    await Printing.layoutPdf(
-      onLayout: (PdfPageFormat format) async => output,
-      name: 'customers_list_${DateTime.now().millisecondsSinceEpoch}.pdf',
+    await PdfPreviewDialog.presentPdf(
+      title: 'قائمة العملاء وملخص الأرصدة',
+      fileName: 'customers_list_${DateTime.now().millisecondsSinceEpoch}.pdf',
+      buildPdf: (_) async => output,
     );
   }
 
@@ -1214,7 +1218,12 @@ class ExportService {
     );
 
     final output = await pdf.save();
-    await Printing.layoutPdf(onLayout: (PdfPageFormat format) async => output);
+    await PdfPreviewDialog.presentPdf(
+      title: 'تقرير المشتريات',
+      fileName:
+          'purchases_report_${DateTime.now().millisecondsSinceEpoch}.pdf',
+      buildPdf: (_) async => output,
+    );
   }
 
   Future<void> printCustomerSummaryReport({
@@ -1236,9 +1245,10 @@ class ExportService {
       ),
     );
 
-    await Printing.layoutPdf(
-      onLayout: (format) async => pdf.save(),
-      name: 'Customer_Summary.pdf',
+    await PdfPreviewDialog.presentPdf(
+      title: 'تقرير ملخص مديونيات العملاء',
+      fileName: 'Customer_Summary.pdf',
+      buildPdf: (_) => pdf.save(),
     );
   }
 

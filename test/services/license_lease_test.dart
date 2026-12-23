@@ -15,6 +15,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:pos_offline_desktop/config/license_config.dart';
 import 'package:pos_offline_desktop/services/hardware_id_service.dart';
+import 'package:pos_offline_desktop/services/license_entitlement.dart';
 import 'package:pos_offline_desktop/services/license_manager.dart';
 import 'package:pos_offline_desktop/services/online_license_service.dart';
 import 'package:pos_offline_desktop/services/secure_license_storage.dart';
@@ -87,6 +88,7 @@ void main() {
   });
 
   tearDown(() async {
+    LicenseManager.nowProvider = DateTime.now;
     LicenseConfig.publicKeyOverride = null;
     HardwareIdService.debugMachineGuid = null;
     HardwareIdService.debugInstallUuid = null;
@@ -351,6 +353,141 @@ void main() {
   });
 
   // ══════════════════════════════════════════════════════════════════════
+  group('BUG-053 — offline clock rollback cannot un-expire a finite license',
+      () {
+    String makeLeaseAt({
+      required DateTime issuedAt,
+      required Duration term,
+      String licenseKey = 'MO2-TRIAL-0001',
+    }) {
+      int secs(DateTime d) => d.millisecondsSinceEpoch ~/ 1000;
+      final expiry = issuedAt.add(term);
+      return JWT({
+        'license_key': licenseKey,
+        'machine_guid': _machine,
+        'install_uuid': _install,
+        'plan': 'standard',
+        'features': ['cash_sales', 'credit_sales'],
+        'license_expires_at': expiry.toUtc().toIso8601String(),
+        'status': 'active',
+        'iat': secs(issuedAt),
+        'exp': secs(expiry),
+      }).sign(
+        _serverKey,
+        algorithm: JWTAlgorithm.RS256,
+        noIssueAt: true,
+      );
+    }
+
+    Future<void> stepOffline(DateTime start, Duration step, int count) async {
+      var cursor = start;
+      for (var i = 0; i < count; i++) {
+        cursor = cursor.add(step);
+        LicenseManager.nowProvider = () => cursor;
+        await manager.isLicenseActive();
+      }
+    }
+
+    test('7-day lease expires on Day 8 after normal offline progression',
+        () async {
+      final day0 = DateTime.utc(2026, 12, 1, 12);
+      LicenseManager.nowProvider = () => day0;
+      await manager.saveLease(
+        makeLeaseAt(issuedAt: day0, term: const Duration(days: 7)),
+        serverTime: day0.toIso8601String(),
+      );
+      expect(await manager.isLicenseActive(), isTrue);
+
+      // Step forward in 20h increments (< 24h) until Day 8 (10 steps = 200h).
+      await stepOffline(day0, const Duration(hours: 20), 10);
+      expect(await manager.isLicenseActive(), isFalse);
+    });
+
+    test('rolling clock back to Day 2 after Day 8 expiry stays blocked',
+        () async {
+      final day0 = DateTime.utc(2026, 12, 1, 12);
+      LicenseManager.nowProvider = () => day0;
+      await manager.saveLease(
+        makeLeaseAt(issuedAt: day0, term: const Duration(days: 7)),
+        serverTime: day0.toIso8601String(),
+      );
+
+      await stepOffline(day0, const Duration(hours: 20), 10);
+      expect(await manager.isLicenseActive(), isFalse);
+
+      // Attacker rolls clock back to Day 2.
+      LicenseManager.nowProvider = () => day0.add(const Duration(days: 2));
+      expect(await manager.isLicenseActive(), isFalse);
+
+      // Even a smaller rollback (< 1 day) from Day 8 back to Day 6.5 stays expired.
+      LicenseManager.nowProvider =
+          () => day0.add(const Duration(days: 6, hours: 12));
+      expect(await manager.isLicenseActive(), isFalse);
+    });
+
+    test('rolling clock back 3 days mid-term (Day 5 -> Day 2) is rejected',
+        () async {
+      final day0 = DateTime.utc(2026, 12, 1, 12);
+      LicenseManager.nowProvider = () => day0;
+      await manager.saveLease(
+        makeLeaseAt(issuedAt: day0, term: const Duration(days: 7)),
+        serverTime: day0.toIso8601String(),
+      );
+
+      // Advance 6 * 20h = 120h (Day 5).
+      await stepOffline(day0, const Duration(hours: 20), 6);
+      expect(await manager.isLicenseActive(), isTrue);
+
+      // Roll clock back to Day 2.
+      LicenseManager.nowProvider = () => day0.add(const Duration(days: 2));
+      expect(await manager.isLicenseActive(), isFalse);
+    });
+
+    test('huge accidental forward jump (+5 years) does not poison high-water mark',
+        () async {
+      final day0 = DateTime.utc(2026, 12, 1, 12);
+      LicenseManager.nowProvider = () => day0;
+      await manager.saveLease(
+        makeLeaseAt(issuedAt: day0, term: const Duration(days: 7)),
+        serverTime: day0.toIso8601String(),
+      );
+
+      // Accidental CMOS jump to +5 years.
+      LicenseManager.nowProvider = () => day0.add(const Duration(days: 1825));
+      expect(await manager.isLicenseActive(), isFalse);
+
+      // Clock is restored back to Day 2 -> still valid because +5y jump was ignored.
+      LicenseManager.nowProvider = () => day0.add(const Duration(days: 2));
+      expect(await manager.isLicenseActive(), isTrue);
+    });
+
+    test('renewing with a fresh lease recovers cleanly after rollback rejection',
+        () async {
+      final day0 = DateTime.utc(2026, 12, 1, 12);
+      LicenseManager.nowProvider = () => day0;
+      await manager.saveLease(
+        makeLeaseAt(issuedAt: day0, term: const Duration(days: 7)),
+        serverTime: day0.toIso8601String(),
+      );
+
+      await stepOffline(day0, const Duration(hours: 20), 6);
+      LicenseManager.nowProvider = () => day0.add(const Duration(days: 2));
+      expect(await manager.isLicenseActive(), isFalse);
+
+      final renewalDay = day0.add(const Duration(days: 2));
+      await manager.saveLease(
+        makeLeaseAt(
+          issuedAt: renewalDay,
+          term: const Duration(days: 30),
+          licenseKey: 'MO2-RENEWED-0002',
+        ),
+        serverTime: renewalDay.toIso8601String(),
+      );
+      expect(await manager.isLicenseActive(), isTrue);
+    });
+  });
+
+  // ══════════════════════════════════════════════════════════════════════
   group('OnlineLicenseService', () {
     final svc = OnlineLicenseService();
 
@@ -519,6 +656,60 @@ void main() {
           (jsonDecode(calls.single.body) as Map)['action'],
           'checkin',
         );
+      });
+    });
+
+    group('BUG-054 — forceRefreshLicense syncs updated modules on restart', () {
+      test(
+          'bypasses 24h throttle, applies new modules and emits active state',
+          () async {
+        await manager.saveLease(makeLease(features: ['cash_sales']));
+        expect(LicenseEntitlement.instance.grants('manufacturing'), isFalse);
+
+        // Pretend last check-in happened just now (< 24h).
+        SharedPreferences.setMockInitialValues({
+          'online_last_checkin': DateTime.now().toIso8601String(),
+        });
+
+        final emitted = <OnlineLicenseResult>[];
+        final sub = svc.onLicenseStateChanged.listen(emitted.add);
+        addTearDown(sub.cancel);
+
+        final calls = <http.Request>[];
+        OnlineLicenseService.httpClientOverride = client(
+          (_) => okResp(
+            makeLease(features: ['cash_sales', 'manufacturing', 'payroll']),
+          ),
+          calls,
+        );
+
+        final r = await svc.forceRefreshLicense('MO2-TEST-0001');
+        await Future<void>.delayed(Duration.zero);
+
+        expect(r.isAllowed, isTrue);
+        expect(calls, hasLength(1));
+        expect(LicenseEntitlement.instance.grants('manufacturing'), isTrue);
+        expect(LicenseEntitlement.instance.grants('payroll'), isTrue);
+        expect(emitted.any((e) => e.status == OnlineLicenseStatus.active),
+            isTrue);
+      });
+
+      test('when offline, keeps previously stored valid lease and entitlements',
+          () async {
+        await manager.saveLease(
+          makeLease(features: ['cash_sales', 'manufacturing']),
+        );
+        SharedPreferences.setMockInitialValues({
+          'online_last_checkin': DateTime.now().toIso8601String(),
+        });
+
+        OnlineLicenseService.httpClientOverride =
+            MockClient((_) async => throw const SocketException('offline'));
+
+        final r = await svc.forceRefreshLicense('MO2-TEST-0001');
+        expect(r.status, OnlineLicenseStatus.offline);
+        expect(await manager.isLicenseActive(), isTrue);
+        expect(LicenseEntitlement.instance.grants('manufacturing'), isTrue);
       });
     });
   });

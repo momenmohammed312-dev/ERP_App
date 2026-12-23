@@ -4,11 +4,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pos_offline_desktop/core/database/app_database.dart';
 import 'package:pos_offline_desktop/ui/manufacturing/customer_material_receipt_list_screen.dart';
+import 'package:pos_offline_desktop/ui/manufacturing/widgets/searchable_customer_picker.dart';
 
-/// BUG-006 regression: submitting the customer-material receipt dialog with
-/// a row whose product selection was cleared used to crash with
-/// "Null check operator used on a null value" (selectedProductId!).
-/// It must now show a clear validation error instead.
+/// BUG-006 + BUG-039 regression:
+/// The customer-material receipt dialog starts with no auto-selected product
+/// (even when products exist in DB) and rejects submitting an unselected row
+/// with a clear validation message instead of crashing.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -21,22 +22,9 @@ void main() {
   testWidgets(
     'BUG-006: unselected product row shows validation error, no crash',
     (tester) async {
-      // enlarge the test surface: the real dialog is 800x750 wide
       tester.view.physicalSize = const Size(1400, 1000);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
-
-      // The dialog title/rows overflow the test viewport because of test
-      // font fallback metrics, not a product defect. Tolerate layout
-      // overflows here; assert only business behavior.
-      final originalOnError = FlutterError.onError;
-      FlutterError.onError = (details) {
-        if (details.exception.toString().contains('RenderFlex overflowed')) {
-          return;
-        }
-        if (originalOnError != null) originalOnError(details);
-      };
-      addTearDown(() => FlutterError.onError = originalOnError);
 
       final db = AppDatabase(NativeDatabase.memory());
       addTearDown(db.close);
@@ -57,22 +45,25 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Clear the auto-seeded product selection of the first row.
-      await tester.tap(find.byIcon(Icons.clear).first);
-      await tester.pumpAndSettle();
+      // No product may be auto-selected on open.
+      expect(find.text('Test Fab'), findsNothing);
 
       // Fill the received quantity so only the product guard can trigger.
-      final qtyField = find.byType(TextFormField).first;
+      final qtyField = find.widgetWithText(TextFormField, 'المستلم كلياً');
       await tester.enterText(qtyField, '10');
       await tester.pump();
 
-      // Pick the customer so the customer guard does not fire first.
-      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      // Pick the customer via SearchableCustomerPicker so customer guard passes.
+      final custSearchField = find.descendant(
+        of: find.byType(SearchableCustomerPicker),
+        matching: find.byType(TextField),
+      );
+      await tester.tap(custSearchField);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Cust One (cust-1)').last);
+      await tester.tap(find.text('Cust One').last);
       await tester.pumpAndSettle();
 
-      // Submit.
+      // Submit without selecting a product.
       await tester.tap(find.text('تسجيل الاستلام'));
       await tester.pumpAndSettle();
 

@@ -12,11 +12,13 @@ import 'package:encrypt/encrypt.dart' as encrypt_pkg;
 import 'package:intl/intl.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
-import 'package:drift/native.dart';
-import 'package:drift/drift.dart';
+// sqlite3 is pinned in pubspec dependency_overrides & transitive via drift_flutter.
+// ignore: depend_on_referenced_packages
+import 'package:sqlite3/sqlite3.dart' as sqlite;
 import 'package:pos_offline_desktop/core/database/app_database.dart';
 import 'package:pos_offline_desktop/core/utils/app_utils.dart';
 import 'package:pos_offline_desktop/core/config/app_flavor.dart';
+import 'package:pos_offline_desktop/core/services/settings_service.dart';
 import 'package:pos_offline_desktop/core/services/backup_service.dart'
     as core_backup;
 
@@ -111,14 +113,6 @@ class BackupOperationInProgressException implements Exception {
   String toString() => message;
 }
 
-class _CheckUser extends QueryExecutorUser {
-  @override
-  int get schemaVersion => 1;
-
-  @override
-  Future<void> beforeOpen(QueryExecutor executor, OpeningDetails details) async {}
-}
-
 class EnhancedBackupService {
   static const String _backupDir = 'data/backups';
   static const String _encryptionKey = 'POS-SaaS-Backup-Key-2024-32Chars';
@@ -144,6 +138,17 @@ class EnhancedBackupService {
 
   void init(AppDatabase db) {
     _db = db;
+  }
+
+  /// الحصول على مجلد النسخ الاحتياطي المحلي
+  Future<Directory> getBackupDirectory() async {
+    return _getBackupDirectory();
+  }
+
+  /// الحصول على المسار النصي لمجلد النسخ الاحتياطي المحلي
+  Future<String> getBackupDirectoryPath() async {
+    final dir = await _getBackupDirectory();
+    return dir.path;
   }
 
   // ════════════════════════════════════════════════════════════════════
@@ -256,11 +261,14 @@ class EnhancedBackupService {
 
       debugPrint('✅ تم إنشاء النسخة الاحتياطية بنجاح');
       debugPrint('📁 الموقع: $backupPath');
-      debugPrint('📊 الحجم: $_formatBytes(size)');
+      debugPrint('📊 الحجم: ${_formatBytes(size)}');
       debugPrint('🔐 التشفير: ${encrypt ? "مفعّل" : "معطّل"}');
 
       // 13. تنظيف النسخ القديمة
       await _cleanOldBackups();
+
+      // 14. مزامنة النسخة السحابية عبر مجلد المزامنة (Google Drive / OneDrive / سحابة الجهاز)
+      await syncBackupToCloudFolder(backupPath);
 
       return EnhancedBackupInfo(
         filename: filename,
@@ -432,7 +440,8 @@ class EnhancedBackupService {
       }
 
       final candidateSchemaVer = await _getDatabaseUserVersion(sourceDbPath);
-      const maxSupportedVersion = 80;
+      final maxSupportedVersion =
+          _db?.schemaVersion ?? AppDatabase.currentSchemaVersion;
       if (candidateSchemaVer > maxSupportedVersion) {
         throw StateError(
           'لا يمكن استعادة النسخة: أُنشئت بإصدار أحدث ($candidateSchemaVer) يتجاوز إصدار التطبيق الحالي ($maxSupportedVersion)',
@@ -808,18 +817,18 @@ class EnhancedBackupService {
     try {
       final file = File(filePath);
       if (!await file.exists() || await file.length() == 0) return false;
-      final executor = NativeDatabase(file);
+      final db = sqlite.sqlite3.open(
+        filePath,
+        mode: sqlite.OpenMode.readOnly,
+      );
       try {
-        await executor.ensureOpen(_CheckUser());
-        final rows = await executor.runSelect(
-          'PRAGMA integrity_check;',
-          const [],
-        );
+        final rows = db.select('PRAGMA integrity_check;');
         if (rows.isEmpty) return false;
-        final check = rows.first['integrity_check']?.toString();
-        return check == 'ok';
+        final firstRow = rows.first;
+        final value = firstRow['integrity_check'] ?? firstRow.values.first;
+        return value?.toString().toLowerCase() == 'ok';
       } finally {
-        await executor.close();
+        db.dispose();
       }
     } catch (e) {
       debugPrint('Database integrity verification failed: $e');
@@ -827,21 +836,31 @@ class EnhancedBackupService {
     }
   }
 
+  /// Reads SQLite's read-only 64-byte header (`user_version` at big-endian
+  /// bytes 60..63) without opening a Drift connection that might mutate it.
+  @visibleForTesting
+  Future<int> readDatabaseUserVersionForTest(String filePath) =>
+      _getDatabaseUserVersion(filePath);
+
   Future<int> _getDatabaseUserVersion(String filePath) async {
     try {
       final file = File(filePath);
       if (!await file.exists()) return 0;
-      final executor = NativeDatabase(file);
+      final length = await file.length();
+      if (length < 64) return 0;
+      final raf = await file.open(mode: FileMode.read);
       try {
-        await executor.ensureOpen(_CheckUser());
-        final rows = await executor.runSelect('PRAGMA user_version;', const []);
-        if (rows.isEmpty) return 0;
-        final ver = rows.first['user_version'];
-        if (ver is int) return ver;
-        if (ver != null) return int.tryParse(ver.toString()) ?? 0;
-        return 0;
+        final header = await raf.read(64);
+        if (header.length < 64) return 0;
+        const magic = 'SQLite format 3\x00';
+        for (var i = 0; i < magic.length; i++) {
+          if (header[i] != magic.codeUnitAt(i)) {
+            return 0;
+          }
+        }
+        return ByteData.sublistView(header).getUint32(60, Endian.big);
       } finally {
-        await executor.close();
+        await raf.close();
       }
     } catch (e) {
       debugPrint('Database user_version check error: $e');
@@ -1081,6 +1100,134 @@ class EnhancedBackupService {
       debugPrint('❌ خطأ في جلب إحصائيات النسخ الاحتياطي: $e');
       return {'error': e.toString()};
     }
+  }
+
+  // ════════════════════════════════════════════════════════════════════
+  // مزامنة مجلد السحابة (Google Drive / OneDrive / مجلد متزامن)
+  // ════════════════════════════════════════════════════════════════════
+
+  /// مزامنة نسخة احتياطية محددة إلى مجلد السحابة المختار
+  Future<String?> syncBackupToCloudFolder(String backupFilePath) async {
+    try {
+      final isEnabled = await SettingsService.isCloudFolderSyncEnabled();
+      if (!isEnabled) {
+        debugPrint('☁️ مزامنة مجلد السحابة معطلة حالياً في الإعدادات');
+        return null;
+      }
+
+      final folderPath = await SettingsService.getCloudSyncFolderPath();
+      if (folderPath == null || folderPath.trim().isEmpty) {
+        debugPrint('☁️ لم يتم تحديد مجلد للمزامنة السحابية بعد');
+        return null;
+      }
+
+      final targetDir = Directory(folderPath);
+      if (!await targetDir.exists()) {
+        try {
+          await targetDir.create(recursive: true);
+        } catch (e) {
+          debugPrint('⚠️ تعذر إنشاء مجلد المزامنة السحابية: $e');
+          return null;
+        }
+      }
+
+      final sourceFile = File(backupFilePath);
+      if (!await sourceFile.exists()) {
+        debugPrint('⚠️ ملف النسخة المراد مزامنتها غير موجود: $backupFilePath');
+        return null;
+      }
+
+      final fileName = path.basename(backupFilePath);
+      final destinationPath = path.join(folderPath, fileName);
+
+      // نسخ الملف المشفر
+      await sourceFile.copy(destinationPath);
+      debugPrint('☁️ تم نسخ ومزامنة النسخة الاحتياطية بنجاح إلى مجلد السحابة: $destinationPath');
+
+      // تدوير النسخ داخل مجلد السحابة للحفاظ على المساحة (الاحتفاظ بآخر 15 نسخة)
+      await _cleanOldCloudFolderBackups(targetDir);
+
+      return destinationPath;
+    } catch (e) {
+      debugPrint('⚠️ خطأ غير معطل أثناء المزامنة لمجلد السحابة: $e');
+      return null;
+    }
+  }
+
+  /// مزامنة أحدث نسخة احتياطية محلية متاحة إلى مجلد السحابة
+  Future<String?> syncLatestBackupToCloudFolder() async {
+    final backups = await listBackups();
+    if (backups.isEmpty) {
+      debugPrint('⚠️ لا توجد أي نسخ احتياطية محلية لمزامنتها');
+      return null;
+    }
+    return syncBackupToCloudFolder(backups.first.filePath);
+  }
+
+  /// تدوير النسخ داخل مجلد المزامنة السحابية (الاحتفاظ بأحدث 15 نسخة تلقائياً)
+  Future<void> _cleanOldCloudFolderBackups(Directory cloudDir, {int keepCount = 15}) async {
+    try {
+      final entities = cloudDir.listSync();
+      final backupFiles = <File>[];
+      for (final e in entities) {
+        if (e is File && (e.path.endsWith('.posbackup') || e.path.endsWith('.zip'))) {
+          backupFiles.add(e);
+        }
+      }
+
+      if (backupFiles.length <= keepCount) return;
+
+      // ترتيب من الأقدم إلى الأحدث
+      backupFiles.sort((a, b) => a.lastModifiedSync().compareTo(b.lastModifiedSync()));
+
+      final toDeleteCount = backupFiles.length - keepCount;
+      for (int i = 0; i < toDeleteCount; i++) {
+        try {
+          await backupFiles[i].delete();
+          debugPrint('🗑️ تم تدوير وحذف نسخة سحابية قديمة من المجلد: ${backupFiles[i].path}');
+        } catch (_) {}
+      }
+    } catch (e) {
+      debugPrint('⚠️ خطأ أثناء تدوير نسخ مجلد السحابة: $e');
+    }
+  }
+
+  /// جلب قائمة النسخ المتزامنة في مجلد السحابة
+  Future<List<EnhancedBackupInfo>> listCloudFolderBackups() async {
+    final folderPath = await SettingsService.getCloudSyncFolderPath();
+    if (folderPath == null || folderPath.trim().isEmpty) return [];
+
+    final targetDir = Directory(folderPath);
+    if (!await targetDir.exists()) return [];
+
+    final results = <EnhancedBackupInfo>[];
+    try {
+      final entities = targetDir.listSync();
+      for (final entity in entities) {
+        if (entity is File && (entity.path.endsWith('.posbackup') || entity.path.endsWith('.zip'))) {
+          try {
+            final stat = entity.statSync();
+            results.add(
+              EnhancedBackupInfo(
+                filename: path.basename(entity.path),
+                filePath: entity.path,
+                createdAt: stat.modified,
+                size: stat.size,
+                type: 'cloud_sync_folder',
+                description: 'نسخة متزامنة في مجلد السحابة',
+                checksum: '',
+                isEncrypted: entity.path.endsWith('.posbackup'),
+              ),
+            );
+          } catch (_) {}
+        }
+      }
+      results.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    } catch (e) {
+      debugPrint('⚠️ خطأ في قراءة ملفات مجلد السحابة: $e');
+    }
+
+    return results;
   }
 }
 

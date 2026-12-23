@@ -87,4 +87,75 @@ class AttendanceShiftBounds {
     if (dateOnly(co).isAfter(dateOnly(ci))) return false;
     return clockMinutes(co) < clockMinutes(ci);
   }
+
+  /// Maximum post-shift buffer (4 hours) added after an overnight shift's
+  /// scheduled end to recognize next-day morning check-outs and overtime
+  /// without colliding with the following night's check-in.
+  static const int maxOvernightPostShiftBufferMinutes = 4 * 60;
+
+  /// True when the scheduled work shift explicitly crosses midnight
+  /// (e.g. `20:00 -> 08:00`, `22:00 -> 06:00`, `20:00 -> 00:00`).
+  static bool isOvernightSchedule({
+    required int workStartMinutes,
+    required int workEndMinutes,
+  }) =>
+      workEndMinutes < workStartMinutes;
+
+  /// Clock minute on the next calendar day that separates the end of a
+  /// scheduled overnight shift (including reasonable overtime) from the start
+  /// of the next night's shift.
+  static int overnightCheckoutCutoffMinutes({
+    required int workStartMinutes,
+    required int workEndMinutes,
+  }) {
+    if (!isOvernightSchedule(
+      workStartMinutes: workStartMinutes,
+      workEndMinutes: workEndMinutes,
+    )) {
+      return 4 * 60;
+    }
+    final gap = workStartMinutes - workEndMinutes;
+    final halfGap = gap ~/ 2;
+    final buffer = halfGap < maxOvernightPostShiftBufferMinutes
+        ? halfGap
+        : maxOvernightPostShiftBufferMinutes;
+    return workEndMinutes + buffer;
+  }
+
+  /// Normalizes a check-in timestamp onto the overnight shift timeline
+  /// (`[cutoff, cutoff + 1440)`), rolling post-midnight arrivals before the
+  /// checkout cutoff forward by 1440 minutes.
+  static int overnightCheckInMinutes({
+    required DateTime checkIn,
+    required int workStartMinutes,
+    required int workEndMinutes,
+  }) {
+    final cutoff = overnightCheckoutCutoffMinutes(
+      workStartMinutes: workStartMinutes,
+      workEndMinutes: workEndMinutes,
+    );
+    final ci = clockMinutes(checkIn);
+    return ci < cutoff ? ci + 1440 : ci;
+  }
+
+  /// Normalizes a check-out timestamp onto the overnight shift timeline,
+  /// preserving next-calendar-day check-outs (including long overtime past
+  /// [overnightCheckoutCutoffMinutes]) at `+ 1440`.
+  static int overnightCheckOutMinutes({
+    required DateTime checkOut,
+    DateTime? checkIn,
+    required int workStartMinutes,
+    required int workEndMinutes,
+  }) {
+    final cutoff = overnightCheckoutCutoffMinutes(
+      workStartMinutes: workStartMinutes,
+      workEndMinutes: workEndMinutes,
+    );
+    final co = clockMinutes(checkOut);
+    if (co < cutoff) return co + 1440;
+    if (checkIn != null && dateOnly(checkOut).isAfter(dateOnly(checkIn))) {
+      return co + 1440;
+    }
+    return co;
+  }
 }

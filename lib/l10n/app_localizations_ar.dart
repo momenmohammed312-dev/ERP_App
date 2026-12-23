@@ -48,9 +48,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get product_list => 'قائمة المنتجات';
 
   @override
-  String get add_product => 'إضافة منتج';
-
-  @override
   String get save_product => 'حفظ المنتج';
 
   @override
@@ -117,19 +114,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get address => 'العنوان';
 
   @override
-  String get add_customer => 'إضافة عميل';
-
-  @override
   String get save_customer => 'حفظ العميل';
 
   @override
-  String get enter_valid_customer_name => 'أدخل اسم عميل صحيح';
-
-  @override
   String get enter_valid_name => 'يرجى إدخال اسم صحيح';
-
-  @override
-  String get new_invoice => 'فاتورة جديدة';
 
   @override
   String get payment => 'دفع';
@@ -180,9 +168,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get no_customers_available => 'لا يوجد عملاء متاحون';
 
   @override
-  String get reports => 'التقارير';
-
-  @override
   String get sales_report => 'تقرير المبيعات';
 
   @override
@@ -193,12 +178,6 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get date_range => 'نطاق التاريخ';
-
-  @override
-  String get from_date => 'من تاريخ';
-
-  @override
-  String get to_date => 'إلى تاريخ';
 
   @override
   String get generate_report => 'إنشاء التقرير';
@@ -298,6 +277,9 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get enter_customer_name => 'أدخل اسم العميل';
+
+  @override
+  String get enter_valid_customer_name => 'أدخل اسم عميل صحيح';
 
   @override
   String get enter_total_amount => 'أدخل المبلغ الإجمالي';
@@ -489,10 +471,22 @@ class AppLocalizationsAr extends AppLocalizations {
   String get current_balance => 'الرصيد الحالي';
 
   @override
-  String get quick_actions => 'إجراءات سريعة';
+  String get quick_actions => 'الإجراءات السريعة';
+
+  @override
+  String get new_invoice => 'فاتورة جديدة';
+
+  @override
+  String get add_customer => 'إضافة عميل';
+
+  @override
+  String get add_product => 'إضافة منتج';
 
   @override
   String get pay => 'دفع';
+
+  @override
+  String get reports => 'التقارير';
 
   @override
   String get last_transactions => 'آخر المعاملات';
@@ -948,6 +942,12 @@ class AppLocalizationsAr extends AppLocalizations {
   String get select_date_range => 'اختر نطاق التاريخ';
 
   @override
+  String get from_date => 'من تاريخ';
+
+  @override
+  String get to_date => 'إلى تاريخ';
+
+  @override
   String get receivable_label => 'مدين / لنا';
 
   @override
@@ -958,4 +958,657 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get export_error => 'خطأ في التصدير';
+
+  @override
+  String get system_settings => 'إعدادات النظام';
+
+  @override
+  String get appearance_and_preferences => 'المظهر والتفضيلات';
+
+  @override
+  String get dark_mode_subtitle =>
+      'تفعيل المظهر الداكن لتقليل إجهاد العين أثناء العمل';
+
+  @override
+  String get app_language => 'لغة التطبيق';
+
+  @override
+  String get app_language_subtitle =>
+      'اختر لغة واجهة التطبيق (العربية أو الإنجليزية)';
+
+  @override
+  String get language_arabic => 'العربية';
+
+  @override
+  String get language_english => 'English';
+
+  @override
+  String get print_language => 'لغة الطباعة والفواتير (PDF)';
+
+  @override
+  String get print_language_subtitle =>
+      'اختر لغة الفواتير والإيصالات وتقارير PDF المطبوعة';
+
+  @override
+  String get print_language_auto => 'تبع التطبيق';
+
+  @override
+  String get login_invalid_credentials =>
+      'اسم المستخدم أو كلمة المرور غير صحيحة';
+
+  @override
+  String get login_account_disabled => 'هذا الحساب معطّل. تواصل مع المسؤول.';
+
+  @override
+  String login_account_locked(int minutes) {
+    return 'تم قفل الحساب مؤقتاً بسبب محاولات خاطئة متكررة. حاول بعد $minutes دقائق.';
+  }
+
+  @override
+  String login_error_with_details(String error) {
+    return 'حدث خطأ أثناء تسجيل الدخول: $error';
+  }
+
+  @override
+  String get admin_permission_required => 'صلاحية المدير مطلوبة';
+
+  @override
+  String get enter_admin_password_for_users =>
+      'أدخل كلمة مرور المدير (أو رمز السوبر أدمن) لإدارة المستخدمين:';
+
+  @override
+  String get admin_password_label => 'كلمة مرور المدير';
+
+  @override
+  String get confirm => 'تأكيد';
+
+  @override
+  String get welcome_back => 'مرحبًا بعودتك';
+
+  @override
+  String get login_subtitle_desktop =>
+      'سجّل الدخول للمتابعة إلى منظومة إدارة الأعمال';
+
+  @override
+  String get login_subtitle_mobile => 'سجّل الدخول للمتابعة';
+
+  @override
+  String get brand_short_name => 'مِدار';
+
+  @override
+  String get brand_tagline => 'منظومة إدارة الأعمال';
+
+  @override
+  String get brand_motto => 'إدارة. تشغيل. نمو.';
+
+  @override
+  String get offline_desktop_system => 'نظام سطح المكتب غير المتصل';
+
+  @override
+  String get encrypted_local_database => 'قاعدة بيانات محلية مشفرة';
+
+  @override
+  String get brand_compact_title => 'مِدار MADAR';
+
+  @override
+  String get username => 'اسم المستخدم';
+
+  @override
+  String get clear_username => 'مسح اسم المستخدم';
+
+  @override
+  String get enter_username_error => 'أدخل اسم المستخدم';
+
+  @override
+  String get password => 'كلمة المرور';
+
+  @override
+  String get enter_password_error => 'أدخل كلمة المرور';
+
+  @override
+  String get remember_me_device =>
+      'تذكرني على هذا الجهاز (دخول تلقائي عند الفتح)';
+
+  @override
+  String get contact_methods => 'طرق التواصل';
+
+  @override
+  String get user_management => 'إدارة المستخدمين';
+
+  @override
+  String reset_password_support_hint(String phone) {
+    return 'لإعادة تعيين كلمة المرور تواصل مع المسؤول أو الدعم الفني ($phone)';
+  }
+
+  @override
+  String get brand_erp_title => 'مدار ERP';
+
+  @override
+  String get tab_staff => 'الموظفين';
+
+  @override
+  String get tab_staff_reports => 'تقارير الموظفين';
+
+  @override
+  String get tab_cash_custody => 'العهد المالية';
+
+  @override
+  String get license_expiry_warning_under_day =>
+      'تنبيه: تبقى أقل من يوم على انتهاء الترخيص. يرجى التجديد.';
+
+  @override
+  String license_expiry_warning_days(int days) {
+    return 'تنبيه: تبقى $days أيام على انتهاء الترخيص. يرجى التجديد.';
+  }
+
+  @override
+  String get smart_notifications => 'الإشعارات الذكية';
+
+  @override
+  String get logout => 'تسجيل خروج';
+
+  @override
+  String unread_alerts_count(int count) {
+    return '$count تنبيهات';
+  }
+
+  @override
+  String get smart_alerts_banner_body =>
+      'يوجد تنبيهات ذكية استباقية تتطلب انتباهك في المخزون أو العمليات المالية.';
+
+  @override
+  String get view_details_arrow => 'عرض التفاصيل ←';
+
+  @override
+  String get new_invoice_subtitle => 'إنشاء وطباعة فاتورة بيع';
+
+  @override
+  String get customers_action_subtitle => 'إدارة وتتبع حسابات العملاء';
+
+  @override
+  String get products_action_subtitle => 'المخزون والأسعار والأصناف';
+
+  @override
+  String get open_day_first_from_cashier =>
+      'يجب فتح اليوم أولاً من تبويب الكاشير';
+
+  @override
+  String get go_to_cashier => 'الذهاب للكاشير';
+
+  @override
+  String get damaged_goods_locked => 'الهالك (مغلق)';
+
+  @override
+  String get damaged_goods_module_locked_msg =>
+      'موديول الهوالك والتوالف غير مفعّل في ترخيصك.';
+
+  @override
+  String get damaged_goods => 'الهالك';
+
+  @override
+  String get manufacturing_locked => 'التصنيع (مغلق)';
+
+  @override
+  String get manufacturing_module_locked_msg =>
+      'موديول التصنيع غير متاح في ترخيصك الحالي.';
+
+  @override
+  String get manufacturing => 'التصنيع';
+
+  @override
+  String get barneka => 'البرنيكه';
+
+  @override
+  String get shipments => 'الشحنات';
+
+  @override
+  String get barnikas_due => 'البرانيك المستحقة';
+
+  @override
+  String get customer_debts => 'مديونيات العملاء';
+
+  @override
+  String get import_excel => 'استيراد إكسل';
+
+  @override
+  String get purchases_label => 'مشتريات';
+
+  @override
+  String get expenses_short_label => 'مصروفات';
+
+  @override
+  String get barnikas_in_stock => 'برانيك بالمخزن';
+
+  @override
+  String get credit_receivables => 'مديونيات آجل';
+
+  @override
+  String get expected_cash => 'كاش متوقع';
+
+  @override
+  String get due_to_suppliers => 'مستحق للموردين';
+
+  @override
+  String get license_type_free => 'نسخة مجانية';
+
+  @override
+  String get license_type_trial => 'نسخة تجريبية';
+
+  @override
+  String get license_type_basic => 'أساسي';
+
+  @override
+  String get license_type_standard => 'قياسي';
+
+  @override
+  String get license_type_professional => 'احترافي';
+
+  @override
+  String get license_type_enterprise => 'مؤسسي';
+
+  @override
+  String get license_expired_short => 'منتهي';
+
+  @override
+  String trial_minutes_short(int minutes) {
+    return 'تجربة: $minutes د';
+  }
+
+  @override
+  String trial_seconds_short(int seconds) {
+    return 'تجربة: $seconds ث';
+  }
+
+  @override
+  String get less_than_one_day => 'أقل من يوم';
+
+  @override
+  String trial_days_short(int days) {
+    return 'تجربة: $days يوم';
+  }
+
+  @override
+  String days_short(int days) {
+    return '$days يوم';
+  }
+
+  @override
+  String get license_expired_full => 'منتهية الصلاحية';
+
+  @override
+  String get license_lifetime => 'مدى الحياة';
+
+  @override
+  String duration_minutes_seconds(int minutes, int seconds) {
+    return '$minutes دقيقة و $seconds ثانية';
+  }
+
+  @override
+  String duration_seconds(int seconds) {
+    return '$seconds ثانية';
+  }
+
+  @override
+  String get license_status_title => 'حالة الترخيص';
+
+  @override
+  String license_type_line(String type) {
+    return 'النوع: $type';
+  }
+
+  @override
+  String license_entity_line(String company) {
+    return 'الجهة: $company';
+  }
+
+  @override
+  String license_expiry_line(String date) {
+    return 'انتهاء الصلاحية: $date';
+  }
+
+  @override
+  String license_remaining_line(String remaining) {
+    return 'المتبقي: $remaining';
+  }
+
+  @override
+  String get upgrade_or_activate_license => 'ترقية / تفعيل الرخصة';
+
+  @override
+  String get business_info_section_title =>
+      'معلومات النشاط التجاري (ترويسة وهوية الفاتورة)';
+
+  @override
+  String get current_store_logo => 'شعار المنشأة الحالي';
+
+  @override
+  String get logo_header_hint => 'يظهر أعلى فواتير A4 والحراري';
+
+  @override
+  String get change => 'تغيير';
+
+  @override
+  String get remove_logo => 'حذف الشعار';
+
+  @override
+  String get no_store_logo_selected => 'لم يتم تحديد شعار للمنشأة';
+
+  @override
+  String get add_logo_hint =>
+      'أضف شعارك ليظهر بشكل احترافي أعلى الفواتير المطبوعة';
+
+  @override
+  String get add_logo => 'إضافة شعار';
+
+  @override
+  String get business_name_label => 'اسم النشاط التجاري';
+
+  @override
+  String get tax_number_optional_label => 'الرقم الضريبي (اختياري)';
+
+  @override
+  String get invoice_footer_label =>
+      'رسالة أسفل الفاتورة (شكر أو شروط الاسترجاع)';
+
+  @override
+  String get store_page_qr_label =>
+      'رابط صفحة المحل (للطباعة كـ QR على ملصقات الباركود)';
+
+  @override
+  String get save_business_info => 'حفظ معلومات النشاط التجاري';
+
+  @override
+  String get cloud_sync_section_title => 'المزامنة السحابية متعددة الأجهزة';
+
+  @override
+  String get cloud_sync_description =>
+      'مزامنة المنتجات والفواتير والمخزون بصورة لحظية بين فروعك أو أجهزتك المختلفة.';
+
+  @override
+  String get device_location_id_label => 'معرّف الجهاز / الفرع الحالي';
+
+  @override
+  String get device_location_id_hint => 'مثال: Branch-Main-POS1';
+
+  @override
+  String get save_id => 'حفظ المعرّف';
+
+  @override
+  String get syncing_now => 'جارٍ المزامنة...';
+
+  @override
+  String get sync_now => 'مزامنة يدوية الآن';
+
+  @override
+  String last_auto_sync_label(String timestamp) {
+    return 'آخر مزامنة تلقائية: $timestamp';
+  }
+
+  @override
+  String get not_run_yet => 'لم تتم بعد';
+
+  @override
+  String last_sync_label(String timestamp) {
+    return 'آخر مزامنة: $timestamp';
+  }
+
+  @override
+  String get not_synced_yet => 'لم تتم المزامنة بعد';
+
+  @override
+  String sync_status_line(String lastRun, int count) {
+    return '$lastRun | المعلق: $count سجل';
+  }
+
+  @override
+  String get system_data_management_title => 'إدارة النظام والبيانات';
+
+  @override
+  String get users_and_permissions_title => 'المستخدمون والصلاحيات';
+
+  @override
+  String get users_and_permissions_subtitle =>
+      'إضافة الكاشير والمديرين وتعيين صلاحيات كل دور بدقة';
+
+  @override
+  String get backup_and_restore_title =>
+      'النسخ الاحتياطي والاستعادة (Google Drive & محلي)';
+
+  @override
+  String get backup_and_restore_subtitle =>
+      'تشفير وحفظ قواعد البيانات سحابياً ومحلياً مع مفتاح الاسترداد الآمن';
+
+  @override
+  String get about_madar_title => 'حول مِدار (MADAR ERP) وطرق التواصل';
+
+  @override
+  String about_madar_subtitle(String version, String developer, String phone) {
+    return '$version • تطوير $developer • $phone';
+  }
+
+  @override
+  String get smart_advisor_section_title =>
+      'المستشار والتحليل الذكي (Smart Analytics)';
+
+  @override
+  String get enable_smart_analytics_title =>
+      'تفعيل التحليل الذكي والتنبيهات الاستباقية';
+
+  @override
+  String get enable_smart_analytics_subtitle =>
+      'استشراف موعد نفاد البضائع، كشف شذوذ الورديات، وتنبيهات ركود العملاء تلقائياً';
+
+  @override
+  String get gemini_api_key_label =>
+      'مفتاح Gemini API المجاني (اختياري للملخص التنفيذي)';
+
+  @override
+  String get gemini_api_key_subtitle =>
+      'مجاني 100% من Google AI Studio (بدون بطاقة ائتمان) لصياغة ملخص الصباح بأسلوب بشري';
+
+  @override
+  String get save_key => 'حفظ المفتاح';
+
+  @override
+  String get gemini_key_saved => 'تم حفظ مفتاح Gemini بنجاح';
+
+  @override
+  String get license_and_upgrade_title => 'الترخيص والترقية';
+
+  @override
+  String get checking_license_status => 'جاري التحقق من حالة الترخيص...';
+
+  @override
+  String get please_wait_moment => 'يرجى الانتظار لحظة...';
+
+  @override
+  String get free_unlocked_version => 'نسخة مجانية مفتوحة';
+
+  @override
+  String get all_features_unlimited => 'جميع الميزات متاحة بدون قيد زمني';
+
+  @override
+  String get activate_paid_license => 'تفعيل برخصة مدفوعة';
+
+  @override
+  String get no_active_license => 'لا توجد رخصة نشطة';
+
+  @override
+  String get activate_license_instructions =>
+      'يرجى تفعيل الرخصة عبر مفتاح التفعيل أو ملف (.madarlicense)';
+
+  @override
+  String get activate_license_now => 'تفعيل الرخصة الآن';
+
+  @override
+  String trial_ended_title(String trialInfo) {
+    return 'انتهت الفترة التجريبية$trialInfo';
+  }
+
+  @override
+  String get license_expired_title => 'انتهت صلاحية الرخصة';
+
+  @override
+  String expired_on_preserve_data(String date) {
+    return 'انتهت بتاريخ $date • بياناتك محفوظة ويمكنك الترقية فوراً';
+  }
+
+  @override
+  String get upgrade_and_activate_now => 'ترقية وتفعيل الرخصة الآن';
+
+  @override
+  String trial_minutes_badge(int minutes) {
+    return ' ($minutes دقيقة)';
+  }
+
+  @override
+  String trial_days_badge(int days) {
+    return ' ($days أيام)';
+  }
+
+  @override
+  String get ended_word => 'منتهية';
+
+  @override
+  String remaining_minutes_seconds(int minutes, int seconds) {
+    return 'متبقي $minutes دقيقة و $seconds ثانية';
+  }
+
+  @override
+  String remaining_seconds(int seconds) {
+    return 'متبقي $seconds ثانية';
+  }
+
+  @override
+  String get remaining_less_than_day => 'متبقي أقل من يوم';
+
+  @override
+  String remaining_days(int days) {
+    return 'متبقي $days يوم';
+  }
+
+  @override
+  String trial_period_status(String trialInfo, String remaining) {
+    return 'فترة تجريبية$trialInfo — $remaining';
+  }
+
+  @override
+  String expires_on_keep_data(String date) {
+    return 'تنتهي بتاريخ $date • الترقية تحفظ كل بياناتك';
+  }
+
+  @override
+  String get upgrade_to_paid => 'ترقية إلى النسخة المدفوعة';
+
+  @override
+  String active_license_status(String type, String remaining) {
+    return 'رخصة مفعّلة ($type) — $remaining';
+  }
+
+  @override
+  String get permanent_license_on_device => 'ترخيص دائم مفعّل على هذا الجهاز';
+
+  @override
+  String expires_on_date(String date) {
+    return 'تنتهي بتاريخ $date';
+  }
+
+  @override
+  String get renew_or_change_license => 'تجديد / تغيير الرخصة';
+
+  @override
+  String get license_details_btn => 'تفاصيل الرخصة';
+
+  @override
+  String get device_id_saved => 'تم حفظ معرّف الجهاز بنجاح';
+
+  @override
+  String get no_internet_no_sync => 'لا يوجد اتصال بالإنترنت — لم تتم المزامنة';
+
+  @override
+  String sync_summary_result(int synced, int pulled, int failed) {
+    return 'تم الرفع: $synced | تم التحميل: $pulled | فشل: $failed';
+  }
+
+  @override
+  String sync_error_message(String error) {
+    return 'خطأ في المزامنة: $error';
+  }
+
+  @override
+  String get business_info_saved => 'تم حفظ معلومات النشاط التجاري بنجاح';
+
+  @override
+  String save_error_message(String error) {
+    return 'خطأ في الحفظ: $error';
+  }
+
+  @override
+  String get about_madar_app_bar => 'حول مِدار — MADAR ERP';
+
+  @override
+  String get madar_version_label => 'الإصدار 1.0.0';
+
+  @override
+  String about_tagline(String version) {
+    return '$version • نظام نقاط البيع والمحاسبة المتكامل';
+  }
+
+  @override
+  String get overview_title => 'نظرة عامة';
+
+  @override
+  String get overview_body =>
+      'نظام نقاط بيع وإدارة عمليات متكامل يعمل محلياً دون اتصال بالإنترنت.\nقاعدة بيانات SQLite محلية مشفرة ومحمية مع نسخ احتياطي آمن.\nدعم كامل للغة العربية (RTL) والإنجليزية (LTR) والوضعين الفاتح والداكن.';
+
+  @override
+  String get features_title => 'المميزات';
+
+  @override
+  String get features_body =>
+      '• إدارة الفواتير: نقدي / آجل / موردين ومرتجعات\n• إدارة المخزون والمنتجات والتالف والجرد\n• محاسبة العملاء والموردين (دفتر أستاذ)\n• تقارير شاملة: PDF / Excel\n• إدارة الموظفين: رواتب / حضور / إجازات\n• نظام صلاحيات متعدد المستويات\n• نسخ احتياطي تلقائي مُشفَّر\n• ترخيص مُرتبط بالجهاز';
+
+  @override
+  String get contact_and_support_title => 'طرق التواصل والدعم الفني';
+
+  @override
+  String copyright_notice(String developer) {
+    return '© 2026 $developer — جميع الحقوق محفوظة';
+  }
+
+  @override
+  String copied_label_value(String label, String value) {
+    return 'تم نسخ $label: $value';
+  }
+
+  @override
+  String support_and_contact_header(String developer) {
+    return 'الدعم الفني وطرق التواصل ($developer)';
+  }
+
+  @override
+  String get phone_whatsapp_label => 'رقم الهاتف / واتساب';
+
+  @override
+  String about_version_developer(String version, String developer) {
+    return '$version • تطوير $developer';
+  }
+
+  @override
+  String support_help_subtitle(String developer) {
+    return 'للمساعدة أو استعادة الحساب تواصل مع $developer';
+  }
+
+  @override
+  String get about_short_desc =>
+      'نظام نقاط البيع والمحاسبة وإدارة المخزون المتكامل — يعمل محلياً بكفاءة وسرعة عالية.';
+
+  @override
+  String get tap_to_copy_hint => 'اضغط على أي وسيلة تواصل لنسخها مباشرة.';
+
+  @override
+  String get copy_tooltip => 'نسخ';
+
+  @override
+  String get login_submit => 'تسجيل الدخول';
 }
