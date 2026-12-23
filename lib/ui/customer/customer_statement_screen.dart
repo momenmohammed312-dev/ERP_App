@@ -1,4 +1,3 @@
-import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
@@ -199,9 +198,7 @@ class _CustomerStatementScreenState
         ? _openingBalance
         : _rows.last.balance;
 
-    return Directionality(
-      textDirection: ui.TextDirection.rtl,
-      child: Scaffold(
+    return Scaffold(
         backgroundColor: bgColor,
         appBar: AppBar(
           backgroundColor: bgColor,
@@ -277,7 +274,6 @@ class _CustomerStatementScreenState
             ),
           ],
         ),
-      ),
     );
   }
 
@@ -1040,7 +1036,7 @@ class _StatementRowState extends ConsumerState<_StatementRow> {
       }
       children.add(
         Align(
-          alignment: Alignment.centerLeft,
+          alignment: AlignmentDirectional.centerEnd,
           child: Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -1090,7 +1086,7 @@ class _StatementRowState extends ConsumerState<_StatementRow> {
       }
       children.add(
         Align(
-          alignment: Alignment.centerLeft,
+          alignment: AlignmentDirectional.centerEnd,
           child: OutlinedButton.icon(
             onPressed: _editPayment,
             icon: const Icon(Icons.edit, size: 18),

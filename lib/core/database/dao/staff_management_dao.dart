@@ -28,6 +28,40 @@ class StaffManagementDao extends DatabaseAccessor<AppDatabase>
     staffTable,
   )..where((s) => s.status.equals('deleted').not())).get();
 
+  /// Returns every `staff_id` in `staff_table`, including soft-deleted rows,
+  /// so ID generation and uniqueness checks never collide with deleted rows.
+  Future<List<String>> getAllStaffIdsIncludingDeleted() async {
+    final query = selectOnly(staffTable)..addColumns([staffTable.staffId]);
+    final rows = await query.get();
+    return rows
+        .map((row) => row.read(staffTable.staffId))
+        .whereType<String>()
+        .toList();
+  }
+
+  /// Generates the next `UNIQUE`-safe `STAFFxxxx` identifier across ALL rows
+  /// in `staff_table` (including `status = 'deleted'`) plus any [extraReserved]
+  /// in-flight IDs (e.g. during batch imports).
+  Future<String> generateNextStaffId({
+    Set<String> extraReserved = const {},
+  }) async {
+    final existingIds = (await getAllStaffIdsIncludingDeleted()).toSet()
+      ..addAll(extraReserved);
+    var maxId = 0;
+    for (final staffId in existingIds) {
+      final numericPart =
+          int.tryParse(staffId.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
+      if (numericPart > maxId) maxId = numericPart;
+    }
+    var next = maxId + 1;
+    var candidate = 'STAFF${next.toString().padLeft(4, '0')}';
+    while (existingIds.contains(candidate)) {
+      next++;
+      candidate = 'STAFF${next.toString().padLeft(4, '0')}';
+    }
+    return candidate;
+  }
+
   Future<Staff?> getStaffById(String staffId) => (select(
     staffTable,
   )..where((s) => s.staffId.equals(staffId))).getSingleOrNull();
@@ -526,6 +560,17 @@ class StaffManagementDao extends DatabaseAccessor<AppDatabase>
         .get();
   }
 
+  Future<List<RewardPenalty>> getRewardsPenaltiesByStaff(String staffId) =>
+      (select(rewardsPenalties)
+            ..where(
+              (r) => r.staffId.equals(staffId) & r.status.equals('cancelled').not(),
+            )
+            ..orderBy([
+              (r) => OrderingTerm.desc(r.effectiveDate),
+              (r) => OrderingTerm.desc(r.id),
+            ]))
+          .get();
+
   Future<List<RewardPenalty>> getRewardsPenaltiesByDateRange(
     DateTime startDate,
     DateTime endDate,
@@ -545,4 +590,42 @@ class StaffManagementDao extends DatabaseAccessor<AppDatabase>
           ..orderBy([(r) => OrderingTerm.desc(r.effectiveDate)]))
         .get();
   }
+
+  Future<List<RewardPenalty>> getActiveRewardsPenaltiesByDateRange(
+    DateTime startDate,
+    DateTime endDate,
+  ) {
+    final startDay = DateTime(startDate.year, startDate.month, startDate.day);
+    final endExclusive = DateTime(
+      endDate.year,
+      endDate.month,
+      endDate.day,
+    ).add(const Duration(days: 1));
+    return (select(rewardsPenalties)
+          ..where(
+            (r) =>
+                r.status.equals('active') &
+                r.effectiveDate.isBiggerOrEqualValue(startDay) &
+                r.effectiveDate.isSmallerThanValue(endExclusive),
+          )
+          ..orderBy([
+            (r) => OrderingTerm.desc(r.effectiveDate),
+            (r) => OrderingTerm.desc(r.id),
+          ]))
+        .get();
+  }
+
+  Future<int> addRewardPenalty(RewardsPenaltiesCompanion entry) =>
+      into(rewardsPenalties).insert(entry);
+
+  /// Soft-cancels an active reward/penalty record by [rewardId].
+  Future<int> cancelRewardPenalty(int rewardId) =>
+      (update(rewardsPenalties)
+            ..where((r) => r.id.equals(rewardId) & r.status.equals('active')))
+          .write(
+            RewardsPenaltiesCompanion(
+              status: const Value('cancelled'),
+              updatedAt: Value(DateTime.now()),
+            ),
+          );
 }

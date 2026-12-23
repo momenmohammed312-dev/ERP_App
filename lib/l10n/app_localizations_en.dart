@@ -48,9 +48,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get product_list => 'Product List';
 
   @override
-  String get add_product => 'Add Product';
-
-  @override
   String get save_product => 'Save Product';
 
   @override
@@ -118,19 +115,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get address => 'Address';
 
   @override
-  String get add_customer => 'Add Customer';
-
-  @override
   String get save_customer => 'Save Customer';
 
   @override
-  String get enter_valid_customer_name => 'Enter a valid customer name';
-
-  @override
   String get enter_valid_name => 'Please enter a valid name';
-
-  @override
-  String get new_invoice => 'New Invoice';
 
   @override
   String get payment => 'Payment';
@@ -181,9 +169,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get no_customers_available => 'No customers available';
 
   @override
-  String get reports => 'Reports';
-
-  @override
   String get sales_report => 'Sales Report';
 
   @override
@@ -194,12 +179,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get date_range => 'Date Range';
-
-  @override
-  String get from_date => 'From Date';
-
-  @override
-  String get to_date => 'To Date';
 
   @override
   String get generate_report => 'Generate Report';
@@ -299,6 +278,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get enter_customer_name => 'Enter customer name';
+
+  @override
+  String get enter_valid_customer_name => 'Enter a valid customer name';
 
   @override
   String get enter_total_amount => 'Enter total amount';
@@ -495,7 +477,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get quick_actions => 'Quick Actions';
 
   @override
+  String get new_invoice => 'New Invoice';
+
+  @override
+  String get add_customer => 'Add Customer';
+
+  @override
+  String get add_product => 'Add Product';
+
+  @override
   String get pay => 'Pay';
+
+  @override
+  String get reports => 'Reports';
 
   @override
   String get last_transactions => 'Last Transactions';
@@ -951,14 +945,675 @@ class AppLocalizationsEn extends AppLocalizations {
   String get select_date_range => 'Select Date Range';
 
   @override
-  String get receivable_label => 'Receivable / لنا';
+  String get from_date => 'From Date';
 
   @override
-  String get payable_label => 'Payable / علينا';
+  String get to_date => 'To Date';
+
+  @override
+  String get receivable_label => 'Receivable';
+
+  @override
+  String get payable_label => 'Payable';
 
   @override
   String get export_success => 'Export completed successfully';
 
   @override
   String get export_error => 'Export error';
+
+  @override
+  String get system_settings => 'System Settings';
+
+  @override
+  String get appearance_and_preferences => 'Appearance & Preferences';
+
+  @override
+  String get dark_mode_subtitle =>
+      'Enable dark theme to reduce eye strain while working';
+
+  @override
+  String get app_language => 'App Language';
+
+  @override
+  String get app_language_subtitle =>
+      'Choose the interface language (Arabic or English)';
+
+  @override
+  String get language_arabic => 'العربية';
+
+  @override
+  String get language_english => 'English';
+
+  @override
+  String get print_language => 'Print & Invoice Language (PDF)';
+
+  @override
+  String get print_language_subtitle =>
+      'Choose the language for printed receipts, invoices, and PDF reports';
+
+  @override
+  String get print_language_auto => 'Follow App';
+
+  @override
+  String get login_invalid_credentials => 'Invalid username or password';
+
+  @override
+  String get login_account_disabled =>
+      'This account is disabled. Contact the administrator.';
+
+  @override
+  String login_account_locked(int minutes) {
+    return 'Account temporarily locked due to repeated failed attempts. Try again in $minutes minutes.';
+  }
+
+  @override
+  String login_error_with_details(String error) {
+    return 'Login error: $error';
+  }
+
+  @override
+  String get admin_permission_required => 'Admin Permission Required';
+
+  @override
+  String get enter_admin_password_for_users =>
+      'Enter the admin (or super admin) password to manage users:';
+
+  @override
+  String get admin_password_label => 'Admin Password';
+
+  @override
+  String get confirm => 'Confirm';
+
+  @override
+  String get welcome_back => 'Welcome Back';
+
+  @override
+  String get login_subtitle_desktop =>
+      'Sign in to continue to your business management suite';
+
+  @override
+  String get login_subtitle_mobile => 'Sign in to continue';
+
+  @override
+  String get brand_short_name => 'MADAR';
+
+  @override
+  String get brand_tagline => 'Business Management Suite';
+
+  @override
+  String get brand_motto => 'Manage. Operate. Grow.';
+
+  @override
+  String get offline_desktop_system => 'Offline Desktop System';
+
+  @override
+  String get encrypted_local_database => 'Encrypted Local Database';
+
+  @override
+  String get brand_compact_title => 'MADAR';
+
+  @override
+  String get username => 'Username';
+
+  @override
+  String get clear_username => 'Clear username';
+
+  @override
+  String get enter_username_error => 'Enter username';
+
+  @override
+  String get password => 'Password';
+
+  @override
+  String get enter_password_error => 'Enter password';
+
+  @override
+  String get remember_me_device =>
+      'Remember me on this device (auto sign-in on launch)';
+
+  @override
+  String get contact_methods => 'Contact Support';
+
+  @override
+  String get user_management => 'User Management';
+
+  @override
+  String reset_password_support_hint(String phone) {
+    return 'To reset your password, contact your admin or support ($phone)';
+  }
+
+  @override
+  String get brand_erp_title => 'MADAR ERP';
+
+  @override
+  String get tab_staff => 'Staff';
+
+  @override
+  String get tab_staff_reports => 'Staff Reports';
+
+  @override
+  String get tab_cash_custody => 'Cash Custody';
+
+  @override
+  String get license_expiry_warning_under_day =>
+      'Alert: Less than a day remaining before license expiry. Please renew.';
+
+  @override
+  String license_expiry_warning_days(int days) {
+    return 'Alert: $days days remaining before license expiry. Please renew.';
+  }
+
+  @override
+  String get smart_notifications => 'Smart Notifications';
+
+  @override
+  String get logout => 'Logout';
+
+  @override
+  String unread_alerts_count(int count) {
+    return '$count Alerts';
+  }
+
+  @override
+  String get smart_alerts_banner_body =>
+      'There are proactive smart alerts requiring your attention in inventory or finances.';
+
+  @override
+  String get view_details_arrow => 'View Details';
+
+  @override
+  String get new_invoice_subtitle => 'Create and print sales invoice';
+
+  @override
+  String get customers_action_subtitle => 'Manage and track customer accounts';
+
+  @override
+  String get products_action_subtitle => 'Inventory, prices, and items';
+
+  @override
+  String get open_day_first_from_cashier =>
+      'Please open the day first from the Cashier tab';
+
+  @override
+  String get go_to_cashier => 'Go to Cashier';
+
+  @override
+  String get damaged_goods_locked => 'Damaged Goods (Locked)';
+
+  @override
+  String get damaged_goods_module_locked_msg =>
+      'Damaged goods module is not enabled in your license.';
+
+  @override
+  String get damaged_goods => 'Damaged Goods';
+
+  @override
+  String get manufacturing_locked => 'Manufacturing (Locked)';
+
+  @override
+  String get manufacturing_module_locked_msg =>
+      'Manufacturing module is not available in your current license.';
+
+  @override
+  String get manufacturing => 'Manufacturing';
+
+  @override
+  String get barneka => 'Crates (Barneka)';
+
+  @override
+  String get shipments => 'Shipments';
+
+  @override
+  String get barnikas_due => 'Crates Due';
+
+  @override
+  String get customer_debts => 'Customer Receivables';
+
+  @override
+  String get import_excel => 'Import Excel';
+
+  @override
+  String get purchases_label => 'Purchases';
+
+  @override
+  String get expenses_short_label => 'Expenses';
+
+  @override
+  String get barnikas_in_stock => 'Crates in Stock';
+
+  @override
+  String get credit_receivables => 'Credit Receivables';
+
+  @override
+  String get expected_cash => 'Expected Cash';
+
+  @override
+  String get due_to_suppliers => 'Due to Suppliers';
+
+  @override
+  String get license_type_free => 'Free Edition';
+
+  @override
+  String get license_type_trial => 'Trial Edition';
+
+  @override
+  String get license_type_basic => 'Basic';
+
+  @override
+  String get license_type_standard => 'Standard';
+
+  @override
+  String get license_type_professional => 'Professional';
+
+  @override
+  String get license_type_enterprise => 'Enterprise';
+
+  @override
+  String get license_expired_short => 'Expired';
+
+  @override
+  String trial_minutes_short(int minutes) {
+    return 'Trial: ${minutes}m';
+  }
+
+  @override
+  String trial_seconds_short(int seconds) {
+    return 'Trial: ${seconds}s';
+  }
+
+  @override
+  String get less_than_one_day => '< 1 day';
+
+  @override
+  String trial_days_short(int days) {
+    return 'Trial: ${days}d';
+  }
+
+  @override
+  String days_short(int days) {
+    return '${days}d';
+  }
+
+  @override
+  String get license_expired_full => 'Expired';
+
+  @override
+  String get license_lifetime => 'Lifetime';
+
+  @override
+  String duration_minutes_seconds(int minutes, int seconds) {
+    return '${minutes}m ${seconds}s';
+  }
+
+  @override
+  String duration_seconds(int seconds) {
+    return '${seconds}s';
+  }
+
+  @override
+  String get license_status_title => 'License Status';
+
+  @override
+  String license_type_line(String type) {
+    return 'Type: $type';
+  }
+
+  @override
+  String license_entity_line(String company) {
+    return 'Entity: $company';
+  }
+
+  @override
+  String license_expiry_line(String date) {
+    return 'Expires: $date';
+  }
+
+  @override
+  String license_remaining_line(String remaining) {
+    return 'Remaining: $remaining';
+  }
+
+  @override
+  String get upgrade_or_activate_license => 'Upgrade / Activate License';
+
+  @override
+  String get business_info_section_title =>
+      'Business Information (Invoice Header & Identity)';
+
+  @override
+  String get current_store_logo => 'Current Business Logo';
+
+  @override
+  String get logo_header_hint =>
+      'Appears at the top of A4 and thermal invoices';
+
+  @override
+  String get change => 'Change';
+
+  @override
+  String get remove_logo => 'Remove Logo';
+
+  @override
+  String get no_store_logo_selected => 'No business logo selected';
+
+  @override
+  String get add_logo_hint =>
+      'Add your logo for a professional header on printed invoices';
+
+  @override
+  String get add_logo => 'Add Logo';
+
+  @override
+  String get business_name_label => 'Business Name';
+
+  @override
+  String get tax_number_optional_label => 'Tax Number (Optional)';
+
+  @override
+  String get invoice_footer_label =>
+      'Invoice Footer Message (Thank you or return policy)';
+
+  @override
+  String get store_page_qr_label =>
+      'Store Page URL (Printed as QR on barcode labels)';
+
+  @override
+  String get save_business_info => 'Save Business Information';
+
+  @override
+  String get cloud_sync_section_title => 'Multi-Device Cloud Sync';
+
+  @override
+  String get cloud_sync_description =>
+      'Sync products, invoices, and inventory in real time across your branches and devices.';
+
+  @override
+  String get device_location_id_label => 'Current Device / Branch ID';
+
+  @override
+  String get device_location_id_hint => 'Example: Branch-Main-POS1';
+
+  @override
+  String get save_id => 'Save ID';
+
+  @override
+  String get syncing_now => 'Syncing...';
+
+  @override
+  String get sync_now => 'Sync Now';
+
+  @override
+  String last_auto_sync_label(String timestamp) {
+    return 'Last auto-sync: $timestamp';
+  }
+
+  @override
+  String get not_run_yet => 'Not run yet';
+
+  @override
+  String last_sync_label(String timestamp) {
+    return 'Last sync: $timestamp';
+  }
+
+  @override
+  String get not_synced_yet => 'Not synced yet';
+
+  @override
+  String sync_status_line(String lastRun, int count) {
+    return '$lastRun | Pending: $count records';
+  }
+
+  @override
+  String get system_data_management_title => 'System & Data Management';
+
+  @override
+  String get users_and_permissions_title => 'Users & Permissions';
+
+  @override
+  String get users_and_permissions_subtitle =>
+      'Add cashiers and managers and configure role permissions precisely';
+
+  @override
+  String get backup_and_restore_title =>
+      'Backup & Restore (Google Drive & Local)';
+
+  @override
+  String get backup_and_restore_subtitle =>
+      'Encrypt and back up databases locally and to the cloud with a recovery key';
+
+  @override
+  String get about_madar_title => 'About MADAR ERP & Contact';
+
+  @override
+  String about_madar_subtitle(String version, String developer, String phone) {
+    return '$version • Developed by $developer • $phone';
+  }
+
+  @override
+  String get smart_advisor_section_title => 'Smart Advisor & Analytics';
+
+  @override
+  String get enable_smart_analytics_title =>
+      'Enable Smart Analytics & Proactive Alerts';
+
+  @override
+  String get enable_smart_analytics_subtitle =>
+      'Forecast stock-out dates, detect shift anomalies, and alert on inactive customers automatically';
+
+  @override
+  String get gemini_api_key_label =>
+      'Free Gemini API Key (Optional for executive summary)';
+
+  @override
+  String get gemini_api_key_subtitle =>
+      '100% free from Google AI Studio (no credit card) for human-friendly morning summaries';
+
+  @override
+  String get save_key => 'Save Key';
+
+  @override
+  String get gemini_key_saved => 'Gemini key saved successfully';
+
+  @override
+  String get license_and_upgrade_title => 'License & Upgrade';
+
+  @override
+  String get checking_license_status => 'Checking license status...';
+
+  @override
+  String get please_wait_moment => 'Please wait a moment...';
+
+  @override
+  String get free_unlocked_version => 'Unlocked Free Edition';
+
+  @override
+  String get all_features_unlimited =>
+      'All features available with no time limit';
+
+  @override
+  String get activate_paid_license => 'Activate Paid License';
+
+  @override
+  String get no_active_license => 'No active license';
+
+  @override
+  String get activate_license_instructions =>
+      'Please activate using an activation key or (.madarlicense) file';
+
+  @override
+  String get activate_license_now => 'Activate License Now';
+
+  @override
+  String trial_ended_title(String trialInfo) {
+    return 'Trial Period Ended$trialInfo';
+  }
+
+  @override
+  String get license_expired_title => 'License Expired';
+
+  @override
+  String expired_on_preserve_data(String date) {
+    return 'Expired on $date • Your data is safe and you can upgrade immediately';
+  }
+
+  @override
+  String get upgrade_and_activate_now => 'Upgrade & Activate Now';
+
+  @override
+  String trial_minutes_badge(int minutes) {
+    return ' ($minutes min)';
+  }
+
+  @override
+  String trial_days_badge(int days) {
+    return ' ($days days)';
+  }
+
+  @override
+  String get ended_word => 'Ended';
+
+  @override
+  String remaining_minutes_seconds(int minutes, int seconds) {
+    return '$minutes min $seconds sec remaining';
+  }
+
+  @override
+  String remaining_seconds(int seconds) {
+    return '$seconds sec remaining';
+  }
+
+  @override
+  String get remaining_less_than_day => 'Less than a day remaining';
+
+  @override
+  String remaining_days(int days) {
+    return '$days days remaining';
+  }
+
+  @override
+  String trial_period_status(String trialInfo, String remaining) {
+    return 'Trial Period$trialInfo — $remaining';
+  }
+
+  @override
+  String expires_on_keep_data(String date) {
+    return 'Expires on $date • Upgrading preserves all your data';
+  }
+
+  @override
+  String get upgrade_to_paid => 'Upgrade to Paid Edition';
+
+  @override
+  String active_license_status(String type, String remaining) {
+    return 'Active License ($type) — $remaining';
+  }
+
+  @override
+  String get permanent_license_on_device =>
+      'Permanent license active on this device';
+
+  @override
+  String expires_on_date(String date) {
+    return 'Expires on $date';
+  }
+
+  @override
+  String get renew_or_change_license => 'Renew / Change License';
+
+  @override
+  String get license_details_btn => 'License Details';
+
+  @override
+  String get device_id_saved => 'Device ID saved successfully';
+
+  @override
+  String get no_internet_no_sync => 'No internet connection — sync skipped';
+
+  @override
+  String sync_summary_result(int synced, int pulled, int failed) {
+    return 'Uploaded: $synced | Downloaded: $pulled | Failed: $failed';
+  }
+
+  @override
+  String sync_error_message(String error) {
+    return 'Sync error: $error';
+  }
+
+  @override
+  String get business_info_saved => 'Business information saved successfully';
+
+  @override
+  String save_error_message(String error) {
+    return 'Save error: $error';
+  }
+
+  @override
+  String get about_madar_app_bar => 'About MADAR — MADAR ERP';
+
+  @override
+  String get madar_version_label => 'Version 1.0.0';
+
+  @override
+  String about_tagline(String version) {
+    return '$version • Integrated POS & Accounting System';
+  }
+
+  @override
+  String get overview_title => 'Overview';
+
+  @override
+  String get overview_body =>
+      'An integrated POS and business operations system running locally offline.\nEncrypted local SQLite database with secure cloud & local backup.\nFull support for Arabic (RTL) & English (LTR) with light and dark themes.';
+
+  @override
+  String get features_title => 'Features';
+
+  @override
+  String get features_body =>
+      '• Invoices: Cash / Credit / Suppliers & Returns\n• Inventory, Products, Damaged Goods & Stocktaking\n• Customer & Supplier Accounting (General Ledger)\n• Comprehensive Reports: PDF / Excel\n• Staff Management: Payroll / Attendance / Vacations\n• Multi-level Role & Permission System\n• Encrypted Automatic Backup\n• Device-bound Licensing';
+
+  @override
+  String get contact_and_support_title => 'Contact & Technical Support';
+
+  @override
+  String copyright_notice(String developer) {
+    return '© 2026 $developer — All Rights Reserved';
+  }
+
+  @override
+  String copied_label_value(String label, String value) {
+    return 'Copied $label: $value';
+  }
+
+  @override
+  String support_and_contact_header(String developer) {
+    return 'Technical Support & Contact ($developer)';
+  }
+
+  @override
+  String get phone_whatsapp_label => 'Phone / WhatsApp';
+
+  @override
+  String about_version_developer(String version, String developer) {
+    return '$version • Developed by $developer';
+  }
+
+  @override
+  String support_help_subtitle(String developer) {
+    return 'For help or account recovery, contact $developer';
+  }
+
+  @override
+  String get about_short_desc =>
+      'Integrated POS, accounting, and inventory system — runs locally with high speed and reliability.';
+
+  @override
+  String get tap_to_copy_hint => 'Tap any contact method to copy it directly.';
+
+  @override
+  String get copy_tooltip => 'Copy';
+
+  @override
+  String get login_submit => 'Login';
 }

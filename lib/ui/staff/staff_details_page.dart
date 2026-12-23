@@ -10,7 +10,9 @@ import 'vacations_page.dart';
 import 'advances_page.dart';
 import 'payroll_page.dart';
 import 'performance_page.dart';
+import 'rewards_penalties_page.dart';
 import 'staff_form_page.dart';
+import 'widgets/reward_penalty_dialog.dart';
 import '../../core/database/dao/staff_management_dao.dart';
 import '../../services/staff_management_service.dart';
 import '../../core/provider/auth_provider.dart';
@@ -18,8 +20,13 @@ import 'staff_reports_center_page.dart';
 
 class StaffDetailsPage extends ConsumerStatefulWidget {
   final Staff staff;
+  final int initialTabIndex;
 
-  const StaffDetailsPage({super.key, required this.staff});
+  const StaffDetailsPage({
+    super.key,
+    required this.staff,
+    this.initialTabIndex = 0,
+  });
 
   @override
   ConsumerState<StaffDetailsPage> createState() => _StaffDetailsPageState();
@@ -29,11 +36,16 @@ class _StaffDetailsPageState extends ConsumerState<StaffDetailsPage>
     with TickerProviderStateMixin {
   late TabController _tabController;
   String? _biometricId;
+  int _rewardsRefreshKey = 0;
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 6, vsync: this);
+    _tabController = TabController(
+      length: 7,
+      vsync: this,
+      initialIndex: widget.initialTabIndex.clamp(0, 6),
+    );
     _loadBiometricMapping();
   }
 
@@ -113,6 +125,10 @@ class _StaffDetailsPageState extends ConsumerState<StaffDetailsPage>
                 AttendancePage(staff: widget.staff),
                 VacationsPage(staff: widget.staff),
                 AdvancesPage(staff: widget.staff),
+                RewardsPenaltiesPage(
+                  key: ValueKey('rewards_${widget.staff.staffId}_$_rewardsRefreshKey'),
+                  staff: widget.staff,
+                ),
                 PayrollPage(staff: widget.staff),
                 PerformancePage(staff: widget.staff),
               ],
@@ -266,6 +282,30 @@ class _StaffDetailsPageState extends ConsumerState<StaffDetailsPage>
                     ? (isDark ? MadarColors.info : MadarColors.lightPrimary)
                     : context.textMuted,
               ),
+              ActionChip(
+                avatar: const Icon(Icons.add_circle_outline, size: 16, color: MadarColors.success),
+                label: const Text('إضافة مكافأة'),
+                backgroundColor: MadarColors.success.withValues(alpha: 0.1),
+                side: BorderSide(color: MadarColors.success.withValues(alpha: 0.4)),
+                labelStyle: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: MadarColors.success,
+                ),
+                onPressed: () => _openQuickRewardPenalty('reward'),
+              ),
+              ActionChip(
+                avatar: const Icon(Icons.remove_circle_outline, size: 16, color: MadarColors.error),
+                label: const Text('إضافة خصم'),
+                backgroundColor: MadarColors.error.withValues(alpha: 0.1),
+                side: BorderSide(color: MadarColors.error.withValues(alpha: 0.4)),
+                labelStyle: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: MadarColors.error,
+                ),
+                onPressed: () => _openQuickRewardPenalty('penalty'),
+              ),
             ],
           ),
         ],
@@ -307,6 +347,33 @@ class _StaffDetailsPageState extends ConsumerState<StaffDetailsPage>
     );
   }
 
+  Future<void> _openQuickRewardPenalty(String initialType) async {
+    final db = ref.read(appDatabaseProvider);
+    final user = ref.read(authProvider);
+    final saved = await RewardPenaltyDialog.show(
+      context,
+      db: db,
+      staffList: [widget.staff],
+      initialStaff: widget.staff,
+      initialType: initialType,
+      issuedBy: user?.username ?? 'ui',
+    );
+    if (saved && mounted) {
+      setState(() => _rewardsRefreshKey++);
+      _tabController.animateTo(4);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            initialType == 'penalty'
+                ? 'تم تسجيل الخصم / الجزاء بنجاح'
+                : 'تم تسجيل المكافأة / الإضافي بنجاح',
+          ),
+          backgroundColor: MadarColors.success,
+        ),
+      );
+    }
+  }
+
   Widget _buildTabBar() {
     final isDark = context.isDarkMode;
     final primary = isDark ? MadarColors.gold : MadarColors.lightPrimary;
@@ -315,6 +382,8 @@ class _StaffDetailsPageState extends ConsumerState<StaffDetailsPage>
       color: isDark ? MadarColors.bgDark : Colors.white,
       child: TabBar(
         controller: _tabController,
+        isScrollable: true,
+        tabAlignment: TabAlignment.start,
         labelColor: primary,
         unselectedLabelColor: context.textMuted,
         indicatorColor: primary,
@@ -325,6 +394,7 @@ class _StaffDetailsPageState extends ConsumerState<StaffDetailsPage>
           Tab(icon: Icon(Icons.schedule_outlined), text: 'الحضور'),
           Tab(icon: Icon(Icons.beach_access_outlined), text: 'الإجازات'),
           Tab(icon: Icon(Icons.payments_outlined), text: 'السلف'),
+          Tab(icon: Icon(Icons.card_giftcard_outlined), text: 'المكافآت والخصومات'),
           Tab(icon: Icon(Icons.receipt_long_outlined), text: 'المرتبات'),
           Tab(icon: Icon(Icons.star_outline), text: 'التقييم'),
         ],

@@ -14,6 +14,8 @@ enum StaffReportType {
   departure,
   advances,
   permissions,
+  rewards,
+  penalties,
 }
 
 class StaffReportAccess {
@@ -809,6 +811,138 @@ class PermissionsReport {
   };
 }
 
+class RewardPenaltyReportEntry {
+  const RewardPenaltyReportEntry({
+    required this.id,
+    required this.staffId,
+    required this.staffName,
+    this.department,
+    required this.position,
+    required this.type,
+    required this.category,
+    required this.categoryLabel,
+    required this.title,
+    this.description,
+    required this.amount,
+    required this.effectiveDate,
+    required this.issuedBy,
+    required this.status,
+    this.notes,
+  });
+
+  final int id;
+  final String staffId;
+  final String staffName;
+  final String? department;
+  final String position;
+  final String type;
+  final String category;
+  final String categoryLabel;
+  final String title;
+  final String? description;
+  final double amount;
+  final String effectiveDate;
+  final String issuedBy;
+  final String status;
+  final String? notes;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'staffId': staffId,
+    'staffName': staffName,
+    'department': department,
+    'position': position,
+    'type': type,
+    'category': category,
+    'categoryLabel': categoryLabel,
+    'title': title,
+    'description': description,
+    'amount': amount,
+    'effectiveDate': effectiveDate,
+    'issuedBy': issuedBy,
+    'status': status,
+    'notes': notes,
+  };
+}
+
+class EmployeeRewardsPenaltiesSummary {
+  const EmployeeRewardsPenaltiesSummary({
+    required this.staffId,
+    required this.staffName,
+    this.department,
+    required this.position,
+    required this.count,
+    required this.totalAmount,
+    this.latestDate,
+  });
+
+  final String staffId;
+  final String staffName;
+  final String? department;
+  final String position;
+  final int count;
+  final double totalAmount;
+  final String? latestDate;
+
+  Map<String, dynamic> toJson() => {
+    'staffId': staffId,
+    'staffName': staffName,
+    'department': department,
+    'position': position,
+    'count': count,
+    'totalAmount': totalAmount,
+    'latestDate': latestDate,
+  };
+}
+
+class RewardsPenaltiesReportTotals {
+  const RewardsPenaltiesReportTotals({
+    required this.employeesCount,
+    required this.entriesCount,
+    required this.totalAmount,
+  });
+
+  final int employeesCount;
+  final int entriesCount;
+  final double totalAmount;
+
+  Map<String, dynamic> toJson() => {
+    'employeesCount': employeesCount,
+    'entriesCount': entriesCount,
+    'totalAmount': totalAmount,
+  };
+}
+
+class RewardsPenaltiesReport {
+  const RewardsPenaltiesReport({
+    required this.kind,
+    required this.fromDate,
+    required this.toDate,
+    required this.generatedAt,
+    required this.totals,
+    required this.employees,
+    required this.entries,
+  });
+
+  final String kind;
+  final String fromDate;
+  final String toDate;
+  final DateTime generatedAt;
+  final RewardsPenaltiesReportTotals totals;
+  final List<EmployeeRewardsPenaltiesSummary> employees;
+  final List<RewardPenaltyReportEntry> entries;
+
+  Map<String, dynamic> toJson() => {
+    'kind': kind,
+    'fromDate': fromDate,
+    'toDate': toDate,
+    'generatedAt': generatedAt.toIso8601String(),
+    'totals': totals.toJson(),
+    'employees': employees.map((employee) => employee.toJson()).toList(),
+    'entries': entries.map((entry) => entry.toJson()).toList(),
+  };
+}
+
 class EmployeeVacationSummary {
   const EmployeeVacationSummary({
     required this.staffId,
@@ -983,6 +1117,8 @@ class EmployeeComprehensiveDossier {
     required this.advances,
     required this.permissions,
     this.payroll,
+    this.rewards,
+    this.penalties,
     required this.vacationSummary,
     required this.timeline,
   });
@@ -997,6 +1133,8 @@ class EmployeeComprehensiveDossier {
   final AdvancesReport advances;
   final PermissionsReport permissions;
   final PayrollReport? payroll;
+  final RewardsPenaltiesReport? rewards;
+  final RewardsPenaltiesReport? penalties;
   final EmployeeVacationSummary vacationSummary;
   final List<StaffMovementEvent> timeline;
 
@@ -1011,6 +1149,8 @@ class EmployeeComprehensiveDossier {
     'advances': advances.toJson(),
     'permissions': permissions.toJson(),
     'payroll': payroll?.toJson(),
+    if (rewards != null) 'rewards': rewards!.toJson(),
+    if (penalties != null) 'penalties': penalties!.toJson(),
     'vacationSummary': vacationSummary.toJson(),
     'timeline': timeline.map((event) => event.toJson()).toList(),
   };
@@ -1032,6 +1172,8 @@ class StaffReportBundle {
     this.departureReport,
     this.advancesReport,
     this.permissionsReport,
+    this.rewardsReport,
+    this.penaltiesReport,
   });
 
   final StaffReportType type;
@@ -1048,6 +1190,8 @@ class StaffReportBundle {
   final DepartureReport? departureReport;
   final AdvancesReport? advancesReport;
   final PermissionsReport? permissionsReport;
+  final RewardsPenaltiesReport? rewardsReport;
+  final RewardsPenaltiesReport? penaltiesReport;
 
   Map<String, dynamic> toJson() => {
     'type': type.name,
@@ -1064,6 +1208,8 @@ class StaffReportBundle {
     'departureReport': departureReport?.toJson(),
     'advancesReport': advancesReport?.toJson(),
     'permissionsReport': permissionsReport?.toJson(),
+    if (rewardsReport != null) 'rewardsReport': rewardsReport!.toJson(),
+    if (penaltiesReport != null) 'penaltiesReport': penaltiesReport!.toJson(),
   };
 }
 
@@ -1074,6 +1220,8 @@ class _ReportParts {
     required this.departure,
     required this.advances,
     required this.permissions,
+    required this.rewards,
+    required this.penalties,
     required this.payroll,
     required this.vacations,
     required this.vacationSummaries,
@@ -1085,6 +1233,8 @@ class _ReportParts {
   final DepartureReport departure;
   final AdvancesReport advances;
   final PermissionsReport permissions;
+  final RewardsPenaltiesReport rewards;
+  final RewardsPenaltiesReport penalties;
   final PayrollReport? payroll;
   final List<Vacation> vacations;
   final Map<String, EmployeeVacationSummary> vacationSummaries;
@@ -1243,6 +1393,8 @@ class StaffReportsCenterService {
           advances: parts.advances,
           permissions: parts.permissions,
           payroll: payrollForPayload,
+          rewards: parts.rewards,
+          penalties: parts.penalties,
           vacationSummary:
               parts.vacationSummaries[employee.staffId] ??
               EmployeeVacationSummary(
@@ -1308,6 +1460,8 @@ class StaffReportsCenterService {
       advancesReport: type == StaffReportType.advances ? parts.advances : null,
       permissionsReport:
           type == StaffReportType.permissions ? parts.permissions : null,
+      rewardsReport: type == StaffReportType.rewards ? parts.rewards : null,
+      penaltiesReport: type == StaffReportType.penalties ? parts.penalties : null,
     );
   }
 
@@ -1412,12 +1566,38 @@ class StaffReportsCenterService {
             .toList();
     final vacationSummaries = _buildVacationSummaries(staff, vacations);
 
+    final activeRewardsPenalties =
+        (await _dao.getActiveRewardsPenaltiesByDateRange(fromDay, toDay))
+            .where((row) => allowedIds.contains(row.staffId))
+            .toList();
+    final rewardRows = activeRewardsPenalties
+        .where((row) => row.type == 'reward' || row.category == 'allowance')
+        .toList();
+    final penaltyRows = activeRewardsPenalties
+        .where((row) => row.type == 'penalty' && row.category != 'allowance')
+        .toList();
+    final rewardsReport = _buildRewardsPenaltiesReport(
+      kind: 'reward',
+      fromDay: fromDay,
+      toDay: toDay,
+      staff: staff,
+      rows: rewardRows,
+    );
+    final penaltiesReport = _buildRewardsPenaltiesReport(
+      kind: 'penalty',
+      fromDay: fromDay,
+      toDay: toDay,
+      staff: staff,
+      rows: penaltyRows,
+    );
+
     final timeline = _buildTimeline(
       staff: staff,
       records: relevantRecords,
       advances: advanceRows,
       payroll: payrollReport,
       vacations: vacations,
+      rewardsPenalties: activeRewardsPenalties,
       salaryRestricted: !access.canViewSalaries,
       settings: settings,
     );
@@ -1428,6 +1608,8 @@ class StaffReportsCenterService {
       departure: departureReport,
       advances: advancesReport,
       permissions: permissionReport,
+      rewards: rewardsReport,
+      penalties: penaltiesReport,
       payroll: payrollReport,
       vacations: vacations,
       vacationSummaries: vacationSummaries,
@@ -2079,6 +2261,89 @@ class StaffReportsCenterService {
     );
   }
 
+  RewardsPenaltiesReport _buildRewardsPenaltiesReport({
+    required String kind,
+    required DateTime fromDay,
+    required DateTime toDay,
+    required List<Staff> staff,
+    required List<RewardPenalty> rows,
+  }) {
+    final members = {for (final member in staff) member.staffId: member};
+    final entries = <RewardPenaltyReportEntry>[];
+    for (final row in rows) {
+      final member = members[row.staffId];
+      if (member == null) continue;
+      final amount = _round2(_safeDouble(row.amount));
+      entries.add(
+        RewardPenaltyReportEntry(
+          id: row.id,
+          staffId: row.staffId,
+          staffName: member.name,
+          department: member.department,
+          position: member.position,
+          type: row.type,
+          category: row.category,
+          categoryLabel: _rewardCategoryLabel(row.category),
+          title: row.title,
+          description: row.description,
+          amount: amount,
+          effectiveDate: _formatDay(row.effectiveDate),
+          issuedBy: row.issuedBy,
+          status: row.status,
+          notes: row.notes,
+        ),
+      );
+    }
+
+    final summaries = <EmployeeRewardsPenaltiesSummary>[];
+    for (final member in staff) {
+      final own = entries.where((e) => e.staffId == member.staffId).toList();
+      if (own.isEmpty) continue;
+      final dates = own.map((e) => e.effectiveDate).toList()..sort();
+      summaries.add(
+        EmployeeRewardsPenaltiesSummary(
+          staffId: member.staffId,
+          staffName: member.name,
+          department: member.department,
+          position: member.position,
+          count: own.length,
+          totalAmount: _round2(
+            own.fold<double>(0, (sum, entry) => sum + entry.amount),
+          ),
+          latestDate: dates.isEmpty ? null : dates.last,
+        ),
+      );
+    }
+
+    final totalAmount = _round2(
+      summaries.fold<double>(0, (sum, row) => sum + row.totalAmount),
+    );
+    return RewardsPenaltiesReport(
+      kind: kind,
+      fromDate: _formatDay(fromDay),
+      toDate: _formatDay(toDay),
+      generatedAt: DateTime.now(),
+      totals: RewardsPenaltiesReportTotals(
+        employeesCount: summaries.length,
+        entriesCount: entries.length,
+        totalAmount: totalAmount,
+      ),
+      employees: summaries,
+      entries: entries,
+    );
+  }
+
+  String _rewardCategoryLabel(String category) => switch (category.trim().toLowerCase()) {
+    'bonus' => 'مكافأة / إضافي',
+    'allowance' => 'بدل',
+    'performance' => 'مكافأة أداء',
+    'attendance' => 'حضور / انتظام',
+    'penalty' => 'خصم / جزاء',
+    'damage' => 'تلف / كسر',
+    'behavior' => 'سلوك / مخالفة',
+    _ => category,
+  };
+
   Map<String, EmployeeVacationSummary> _buildVacationSummaries(
     List<Staff> staff,
     List<Vacation> vacations,
@@ -2217,6 +2482,7 @@ class StaffReportsCenterService {
     required List<StaffAdvance> advances,
     required PayrollReport? payroll,
     required List<Vacation> vacations,
+    required List<RewardPenalty> rewardsPenalties,
     required bool salaryRestricted,
     required Map<String, String> settings,
   }) {
@@ -2320,6 +2586,22 @@ class StaffReportsCenterService {
           subtitle: '${member.name} — ${vacation.totalDays} يوم',
           amountOrHours: vacation.totalDays.toDouble(),
           status: vacation.status,
+        ),
+      );
+    }
+
+    for (final item in rewardsPenalties) {
+      final member = members[item.staffId];
+      if (member == null) continue;
+      final isPenalty = item.type == 'penalty' && item.category != 'allowance';
+      events.add(
+        StaffMovementEvent(
+          timestamp: item.effectiveDate,
+          category: isPenalty ? 'penalty' : 'reward',
+          title: item.title,
+          subtitle: '${member.name} — ${_rewardCategoryLabel(item.category)}',
+          amountOrHours: _round2(_safeDouble(item.amount)),
+          status: item.status,
         ),
       );
     }

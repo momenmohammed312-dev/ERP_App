@@ -997,7 +997,7 @@ class _EnhancedPurchaseInvoicePageState
                 ),
                 const Gap(4),
                 Align(
-                  alignment: Alignment.centerRight,
+                  alignment: AlignmentDirectional.centerStart,
                   child: InkWell(
                     onTap: () {
                       ScaffoldMessenger.of(context).showSnackBar(

@@ -189,15 +189,11 @@ class StaffExcelImportService {
     return DateTime.tryParse(str);
   }
 
-  Future<String> _generateStaffId() async {
-    final all = await db.staffManagementDao.getAllStaff();
-    int maxId = 0;
-    for (final s in all) {
-      final n = int.tryParse(s.staffId.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
-      if (n > maxId) maxId = n;
-    }
-    return 'STAFF${(maxId + 1).toString().padLeft(4, '0')}';
-  }
+  Future<String> _generateStaffId({
+    Set<String> extraReserved = const {},
+  }) => db.staffManagementDao.generateNextStaffId(
+    extraReserved: extraReserved,
+  );
 
   /// قراءة + تحقق بدون كتابة (dry-run)
   Future<StaffExcelPreview> preview(
@@ -267,7 +263,8 @@ class StaffExcelImportService {
 
     // جهّز بيانات موجودة مسبقاً للتحقق
     final allStaff = await db.staffManagementDao.getAllStaff();
-    final existingStaffIds = allStaff.map((s) => s.staffId).toSet();
+    final existingStaffIds =
+        (await db.staffManagementDao.getAllStaffIdsIncludingDeleted()).toSet();
     final activeStaff = allStaff
         .where((s) => s.isActive && s.status == 'active')
         .toList();
@@ -406,7 +403,8 @@ class StaffExcelImportService {
     final updatedIds = <String>[];
 
     final allStaff = await db.staffManagementDao.getAllStaff();
-    final existingStaffIds = allStaff.map((s) => s.staffId).toSet();
+    final existingStaffIds =
+        (await db.staffManagementDao.getAllStaffIdsIncludingDeleted()).toSet();
     final existingNameKeys = allStaff
         .where((s) => s.isActive && s.status == 'active')
         .map((s) => _nameKey(s.name))
@@ -506,10 +504,9 @@ class StaffExcelImportService {
 
       String staffId = row.staffIdRaw?.trim() ?? '';
       if (staffId.isEmpty) {
-        staffId = await _generateStaffId();
-        while (existingStaffIds.contains(staffId) || seenStaff.contains(staffId)) {
-          staffId = await _generateStaffId();
-        }
+        staffId = await _generateStaffId(
+          extraReserved: {...existingStaffIds, ...seenStaff},
+        );
       } else {
         if (existingStaffIds.contains(staffId) || seenStaff.contains(staffId)) {
           errors.add(

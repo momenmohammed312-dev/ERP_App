@@ -689,6 +689,127 @@ class AttendanceReportService {
     return updated > 0;
   }
 
+  /// Creates an active reward/addition (or penalty) record atomically for an
+  /// existing staff member. Returns `null` if [staffId] does not exist.
+  Future<Map<String, dynamic>?> createRewardFromApi({
+    required String staffId,
+    required String title,
+    required double amount,
+    DateTime? effectiveDate,
+    String category = 'bonus',
+    String type = 'reward',
+    String? notes,
+    String issuedBy = 'api',
+  }) async {
+    final staff = await _dao.getStaffById(staffId);
+    if (staff == null || staff.status.toLowerCase() == 'deleted') return null;
+    final now = DateTime.now();
+    final targetDate = effectiveDate ?? DateTime(now.year, now.month, now.day);
+    final cleanTitle = title.trim();
+    final cleanNotes = notes?.trim();
+    final cleanIssuedBy = issuedBy.trim().isEmpty ? 'api' : issuedBy.trim();
+    final normalizedType = type.trim().toLowerCase() == 'penalty'
+        ? 'penalty'
+        : 'reward';
+    final cleanCategory = category.trim().isEmpty ? 'bonus' : category.trim();
+    final db = _dao.attachedDatabase;
+    final insertedId = await db.transaction(() async {
+      return db.into(db.rewardsPenalties).insert(
+        RewardsPenaltiesCompanion.insert(
+          staffId: staff.staffId,
+          type: normalizedType,
+          category: cleanCategory,
+          title: cleanTitle,
+          amount: Value(amount),
+          incidentDate: targetDate,
+          issuedBy: cleanIssuedBy,
+          status: 'active',
+          effectiveDate: targetDate,
+          notes: Value(
+            cleanNotes == null || cleanNotes.isEmpty ? null : cleanNotes,
+          ),
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+    });
+    return <String, dynamic>{
+      'id': insertedId,
+      'staffId': staff.staffId,
+      'staffName': staff.name,
+      'type': normalizedType,
+      'category': cleanCategory,
+      'title': cleanTitle,
+      'amount': _round2(amount),
+      'effectiveDate': _formatDay(targetDate),
+      'issuedBy': cleanIssuedBy,
+      'status': 'active',
+      'notes': cleanNotes == null || cleanNotes.isEmpty ? null : cleanNotes,
+    };
+  }
+
+  /// Lists active reward/addition (or penalty) entries in `[from, to]`.
+  Future<Map<String, dynamic>> listRewardsForApi({
+    required DateTime from,
+    required DateTime to,
+    String? staffId,
+    String? type,
+  }) async {
+    final fromDay = _day(from);
+    final toDay = _day(to);
+    _validateRange(fromDay, toDay);
+
+    final allStaff = await _dao.getAllStaff();
+    final staffById = {for (final s in allStaff) s.staffId: s};
+    final rows = await _dao.getRewardsPenaltiesByDateRange(fromDay, toDay);
+    final wantedStaffId = _normalizedFilter(staffId);
+    final wantedType = _normalizedFilter(type)?.toLowerCase();
+
+    final entries = <Map<String, dynamic>>[];
+    var totalAmount = 0.0;
+    for (final row in rows) {
+      if (row.status.toLowerCase() != 'active') continue;
+      if (wantedStaffId != null && row.staffId != wantedStaffId) continue;
+      if (wantedType != null && row.type.toLowerCase() != wantedType) continue;
+      final amount = _round2(row.amount ?? 0.0);
+      totalAmount += amount;
+      entries.add(<String, dynamic>{
+        'id': row.id,
+        'staffId': row.staffId,
+        'staffName': staffById[row.staffId]?.name ?? row.staffId,
+        'type': row.type,
+        'category': row.category,
+        'title': row.title,
+        'amount': amount,
+        'effectiveDate': _formatDay(row.effectiveDate),
+        'status': row.status,
+        'notes': row.notes,
+      });
+    }
+    entries.sort((a, b) {
+      final dateCmp = (b['effectiveDate'] as String).compareTo(
+        a['effectiveDate'] as String,
+      );
+      if (dateCmp != 0) return dateCmp;
+      return (b['id'] as int).compareTo(a['id'] as int);
+    });
+
+    return <String, dynamic>{
+      'fromDate': _formatDay(fromDay),
+      'toDate': _formatDay(toDay),
+      'totalAmount': _round2(totalAmount),
+      'entries': entries,
+    };
+  }
+
+  /// Soft-cancels an active reward/penalty record by [rewardId] atomically.
+  Future<bool> deleteRewardFromApi(int rewardId) async {
+    final updated = await _dao.attachedDatabase.transaction(
+      () => _dao.cancelRewardPenalty(rewardId),
+    );
+    return updated > 0;
+  }
+
   Future<List<String>> listDepartments() async {
     final staff = await _dao.getAllStaff();
     final departments = <String>{};

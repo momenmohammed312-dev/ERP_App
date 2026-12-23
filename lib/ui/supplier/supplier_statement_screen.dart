@@ -1,4 +1,3 @@
-import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
@@ -114,9 +113,7 @@ class _SupplierStatementScreenState
 
     double runningBalance = _openingBalance;
 
-    return Directionality(
-      textDirection: ui.TextDirection.rtl,
-      child: Scaffold(
+    return Scaffold(
         backgroundColor: bgColor,
         appBar: AppBar(
           backgroundColor: bgColor,
@@ -189,7 +186,6 @@ class _SupplierStatementScreenState
             ),
           ],
         ),
-      ),
     );
   }
 

@@ -13,7 +13,6 @@
   "login": "Login",
   "enter_valid_phone_number": "Enter a valid phone number",
   "product_list": "Product List",
-  "add_product": "Add Product",
   "save_product": "Save Product",
   "product_name": "Product Name",
   "enter_product_name": "Enter product name",
@@ -36,11 +35,8 @@
   "customer_name": "Customer Name",
   "phone": "Phone",
   "address": "Address",
-  "add_customer": "Add Customer",
   "save_customer": "Save Customer",
-  "enter_valid_customer_name": "Please enter a valid customer name",
   "enter_valid_name": "Please enter a valid name",
-  "new_invoice": "New Invoice",
   "payment": "Payment",
   "cash": "Cash",
   "credit": "Credit",
@@ -57,13 +53,10 @@
   "invoice_created": "Invoice Created",
   "no_products_available": "No products available",
   "no_customers_available": "No customers available",
-  "reports": "Reports",
   "sales_report": "Sales Report",
   "expenses_report": "Expenses Report",
   "inventory_report": "Inventory Report",
   "date_range": "Date Range",
-  "from_date": "From Date",
-  "to_date": "To Date",
   "generate_report": "Generate Report",
   "export_report": "Export Report",
   "cash_box": "Cash Box",
@@ -316,8 +309,775 @@
   "select_date_range": "Select Date Range",
   "from_date": "From Date",
   "to_date": "To Date",
-  "receivable_label": "Receivable / لنا",
-  "payable_label": "Payable / علينا",
+  "receivable_label": "Receivable",
+  "payable_label": "Payable",
   "export_success": "Export completed successfully",
-  "export_error": "Export error"
+  "export_error": "Export error",
+  "system_settings": "System Settings",
+  "@system_settings": {
+    "description": "AppBar title for the system settings screen."
+  },
+  "appearance_and_preferences": "Appearance & Preferences",
+  "@appearance_and_preferences": {
+    "description": "Section header for theme and language preferences."
+  },
+  "dark_mode_subtitle": "Enable dark theme to reduce eye strain while working",
+  "@dark_mode_subtitle": {
+    "description": "Subtitle explaining dark mode toggle in settings."
+  },
+  "app_language": "App Language",
+  "@app_language": {
+    "description": "Title for language selection row in settings."
+  },
+  "app_language_subtitle": "Choose the interface language (Arabic or English)",
+  "@app_language_subtitle": {
+    "description": "Subtitle explaining language selection in settings."
+  },
+  "language_arabic": "العربية",
+  "@language_arabic": {
+    "description": "Label for Arabic language option."
+  },
+  "language_english": "English",
+  "@language_english": {
+    "description": "Label for English language option."
+  },
+  "print_language": "Print & Invoice Language (PDF)",
+  "@print_language": {
+    "description": "Title for print/PDF language selection row in settings."
+  },
+  "print_language_subtitle": "Choose the language for printed receipts, invoices, and PDF reports",
+  "@print_language_subtitle": {
+    "description": "Subtitle explaining print/PDF language selection in settings."
+  },
+  "print_language_auto": "Follow App",
+  "@print_language_auto": {
+    "description": "Option to follow the current app interface language for PDF/print output."
+  },
+  "login_invalid_credentials": "Invalid username or password",
+  "@login_invalid_credentials": {
+    "description": "Error shown when username or password is wrong."
+  },
+  "login_account_disabled": "This account is disabled. Contact the administrator.",
+  "@login_account_disabled": {
+    "description": "Error shown when a disabled user tries to log in."
+  },
+  "login_account_locked": "Account temporarily locked due to repeated failed attempts. Try again in {minutes} minutes.",
+  "@login_account_locked": {
+    "description": "Error shown when an account is temporarily locked.",
+    "placeholders": { "minutes": { "type": "int" } }
+  },
+  "login_error_with_details": "Login error: {error}",
+  "@login_error_with_details": {
+    "description": "Unexpected login failure message.",
+    "placeholders": { "error": { "type": "String" } }
+  },
+  "admin_permission_required": "Admin Permission Required",
+  "@admin_permission_required": {
+    "description": "Dialog title when admin password is needed."
+  },
+  "enter_admin_password_for_users": "Enter the admin (or super admin) password to manage users:",
+  "@enter_admin_password_for_users": {
+    "description": "Prompt asking for admin password before opening user management."
+  },
+  "admin_password_label": "Admin Password",
+  "@admin_password_label": {
+    "description": "Label for admin password input field."
+  },
+  "confirm": "Confirm",
+  "@confirm": {
+    "description": "Generic confirm button label."
+  },
+  "welcome_back": "Welcome Back",
+  "@welcome_back": {
+    "description": "Welcome heading on the login screen."
+  },
+  "login_subtitle_desktop": "Sign in to continue to your business management suite",
+  "@login_subtitle_desktop": {
+    "description": "Subtitle on desktop login card."
+  },
+  "login_subtitle_mobile": "Sign in to continue",
+  "@login_subtitle_mobile": {
+    "description": "Subtitle on mobile login card."
+  },
+  "brand_short_name": "MADAR",
+  "@brand_short_name": {
+    "description": "Short localized brand name."
+  },
+  "brand_tagline": "Business Management Suite",
+  "@brand_tagline": {
+    "description": "Tagline shown under the MADAR brand."
+  },
+  "brand_motto": "Manage. Operate. Grow.",
+  "@brand_motto": {
+    "description": "Motto shown on login branding panel."
+  },
+  "offline_desktop_system": "Offline Desktop System",
+  "@offline_desktop_system": {
+    "description": "Feature pill on login branding panel."
+  },
+  "encrypted_local_database": "Encrypted Local Database",
+  "@encrypted_local_database": {
+    "description": "Security pill on login branding panel."
+  },
+  "brand_compact_title": "MADAR",
+  "@brand_compact_title": {
+    "description": "Compact brand title on mobile login card."
+  },
+  "username": "Username",
+  "@username": {
+    "description": "Label for username input."
+  },
+  "clear_username": "Clear username",
+  "@clear_username": {
+    "description": "Tooltip for clear username icon button."
+  },
+  "enter_username_error": "Enter username",
+  "@enter_username_error": {
+    "description": "Validation error when username is empty."
+  },
+  "password": "Password",
+  "@password": {
+    "description": "Label for password input."
+  },
+  "enter_password_error": "Enter password",
+  "@enter_password_error": {
+    "description": "Validation error when password is empty."
+  },
+  "remember_me_device": "Remember me on this device (auto sign-in on launch)",
+  "@remember_me_device": {
+    "description": "Checkbox label on login screen."
+  },
+  "contact_methods": "Contact Support",
+  "@contact_methods": {
+    "description": "Button label to open support contact dialog."
+  },
+  "user_management": "User Management",
+  "@user_management": {
+    "description": "Button label to open user management."
+  },
+  "reset_password_support_hint": "To reset your password, contact your admin or support ({phone})",
+  "@reset_password_support_hint": {
+    "description": "Footer hint on login screen for password resets.",
+    "placeholders": { "phone": { "type": "String" } }
+  },
+  "brand_erp_title": "MADAR ERP",
+  "@brand_erp_title": {
+    "description": "App bar brand title."
+  },
+  "tab_staff": "Staff",
+  "@tab_staff": {
+    "description": "Staff navigation tab label."
+  },
+  "tab_staff_reports": "Staff Reports",
+  "@tab_staff_reports": {
+    "description": "Staff reports navigation tab label."
+  },
+  "tab_cash_custody": "Cash Custody",
+  "@tab_cash_custody": {
+    "description": "Cash custody navigation tab label."
+  },
+  "license_expiry_warning_under_day": "Alert: Less than a day remaining before license expiry. Please renew.",
+  "@license_expiry_warning_under_day": {
+    "description": "Snackbar warning when license expires in less than 1 day."
+  },
+  "license_expiry_warning_days": "Alert: {days} days remaining before license expiry. Please renew.",
+  "@license_expiry_warning_days": {
+    "description": "Snackbar warning when license expires in a few days.",
+    "placeholders": { "days": { "type": "int" } }
+  },
+  "smart_notifications": "Smart Notifications",
+  "@smart_notifications": {
+    "description": "Tooltip for smart notifications bell icon."
+  },
+  "logout": "Logout",
+  "@logout": {
+    "description": "Tooltip for logout button."
+  },
+  "unread_alerts_count": "{count} Alerts",
+  "@unread_alerts_count": {
+    "description": "Badge showing unread smart alerts count.",
+    "placeholders": { "count": { "type": "int" } }
+  },
+  "smart_alerts_banner_body": "There are proactive smart alerts requiring your attention in inventory or finances.",
+  "@smart_alerts_banner_body": {
+    "description": "Body text of smart advisor alert banner on dashboard."
+  },
+  "view_details_arrow": "View Details",
+  "@view_details_arrow": {
+    "description": "Action label on smart alerts banner."
+  },
+  "new_invoice_subtitle": "Create and print sales invoice",
+  "@new_invoice_subtitle": {
+    "description": "Subtitle on quick action card for New Invoice."
+  },
+  "customers_action_subtitle": "Manage and track customer accounts",
+  "@customers_action_subtitle": {
+    "description": "Subtitle on quick action card for Customers."
+  },
+  "products_action_subtitle": "Inventory, prices, and items",
+  "@products_action_subtitle": {
+    "description": "Subtitle on quick action card for Products."
+  },
+  "open_day_first_from_cashier": "Please open the day first from the Cashier tab",
+  "@open_day_first_from_cashier": {
+    "description": "Error snackbar when creating an invoice while the day is closed."
+  },
+  "go_to_cashier": "Go to Cashier",
+  "@go_to_cashier": {
+    "description": "Snackbar action to switch to the Cashier tab."
+  },
+  "damaged_goods_locked": "Damaged Goods (Locked)",
+  "@damaged_goods_locked": {
+    "description": "Chip label when damaged goods module is locked by license."
+  },
+  "damaged_goods_module_locked_msg": "Damaged goods module is not enabled in your license.",
+  "@damaged_goods_module_locked_msg": {
+    "description": "Snackbar shown when tapping locked damaged goods chip."
+  },
+  "damaged_goods": "Damaged Goods",
+  "@damaged_goods": {
+    "description": "Chip label for damaged goods screen."
+  },
+  "manufacturing_locked": "Manufacturing (Locked)",
+  "@manufacturing_locked": {
+    "description": "Chip label when manufacturing module is locked by license."
+  },
+  "manufacturing_module_locked_msg": "Manufacturing module is not available in your current license.",
+  "@manufacturing_module_locked_msg": {
+    "description": "Snackbar shown when tapping locked manufacturing chip."
+  },
+  "manufacturing": "Manufacturing",
+  "@manufacturing": {
+    "description": "Chip label for manufacturing orders screen."
+  },
+  "barneka": "Crates (Barneka)",
+  "@barneka": {
+    "description": "Chip label for empty crate tracking."
+  },
+  "shipments": "Shipments",
+  "@shipments": {
+    "description": "Chip label for vegetable shipments."
+  },
+  "barnikas_due": "Crates Due",
+  "@barnikas_due": {
+    "description": "Chip label for crates due from customers."
+  },
+  "customer_debts": "Customer Receivables",
+  "@customer_debts": {
+    "description": "Chip label for customer debts."
+  },
+  "import_excel": "Import Excel",
+  "@import_excel": {
+    "description": "Chip label for Excel import."
+  },
+  "purchases_label": "Purchases",
+  "@purchases_label": {
+    "description": "Dashboard summary card label for purchases."
+  },
+  "expenses_short_label": "Expenses",
+  "@expenses_short_label": {
+    "description": "Dashboard summary card label for expenses."
+  },
+  "barnikas_in_stock": "Crates in Stock",
+  "@barnikas_in_stock": {
+    "description": "Dashboard KPI card for crates in stock."
+  },
+  "credit_receivables": "Credit Receivables",
+  "@credit_receivables": {
+    "description": "Dashboard KPI card for credit receivables."
+  },
+  "expected_cash": "Expected Cash",
+  "@expected_cash": {
+    "description": "Dashboard KPI card for expected cash."
+  },
+  "due_to_suppliers": "Due to Suppliers",
+  "@due_to_suppliers": {
+    "description": "Dashboard KPI card for supplier payables."
+  },
+  "license_type_free": "Free Edition",
+  "@license_type_free": {
+    "description": "Display name for free license."
+  },
+  "license_type_trial": "Trial Edition",
+  "@license_type_trial": {
+    "description": "Display name for trial license."
+  },
+  "license_type_basic": "Basic",
+  "@license_type_basic": {
+    "description": "Display name for basic license."
+  },
+  "license_type_standard": "Standard",
+  "@license_type_standard": {
+    "description": "Display name for standard license."
+  },
+  "license_type_professional": "Professional",
+  "@license_type_professional": {
+    "description": "Display name for professional license."
+  },
+  "license_type_enterprise": "Enterprise",
+  "@license_type_enterprise": {
+    "description": "Display name for enterprise license."
+  },
+  "license_expired_short": "Expired",
+  "@license_expired_short": {
+    "description": "Short chip label when license is expired."
+  },
+  "trial_minutes_short": "Trial: {minutes}m",
+  "@trial_minutes_short": {
+    "description": "Short badge for minute-based trial.",
+    "placeholders": { "minutes": { "type": "int" } }
+  },
+  "trial_seconds_short": "Trial: {seconds}s",
+  "@trial_seconds_short": {
+    "description": "Short badge for second-based trial.",
+    "placeholders": { "seconds": { "type": "int" } }
+  },
+  "less_than_one_day": "< 1 day",
+  "@less_than_one_day": {
+    "description": "Short label when less than 1 day remains."
+  },
+  "trial_days_short": "Trial: {days}d",
+  "@trial_days_short": {
+    "description": "Short badge for day-based trial.",
+    "placeholders": { "days": { "type": "int" } }
+  },
+  "days_short": "{days}d",
+  "@days_short": {
+    "description": "Short badge for days remaining.",
+    "placeholders": { "days": { "type": "int" } }
+  },
+  "license_expired_full": "Expired",
+  "@license_expired_full": {
+    "description": "Full text indicating license has expired."
+  },
+  "license_lifetime": "Lifetime",
+  "@license_lifetime": {
+    "description": "Full text indicating permanent free license."
+  },
+  "duration_minutes_seconds": "{minutes}m {seconds}s",
+  "@duration_minutes_seconds": {
+    "description": "Minutes and seconds remaining.",
+    "placeholders": { "minutes": { "type": "int" }, "seconds": { "type": "int" } }
+  },
+  "duration_seconds": "{seconds}s",
+  "@duration_seconds": {
+    "description": "Seconds remaining.",
+    "placeholders": { "seconds": { "type": "int" } }
+  },
+  "license_status_title": "License Status",
+  "@license_status_title": {
+    "description": "Dialog title for license status."
+  },
+  "license_type_line": "Type: {type}",
+  "@license_type_line": {
+    "description": "License type line in dialog.",
+    "placeholders": { "type": { "type": "String" } }
+  },
+  "license_entity_line": "Entity: {company}",
+  "@license_entity_line": {
+    "description": "Licensed company line in dialog.",
+    "placeholders": { "company": { "type": "String" } }
+  },
+  "license_expiry_line": "Expires: {date}",
+  "@license_expiry_line": {
+    "description": "License expiry date line in dialog.",
+    "placeholders": { "date": { "type": "String" } }
+  },
+  "license_remaining_line": "Remaining: {remaining}",
+  "@license_remaining_line": {
+    "description": "License remaining time line in dialog.",
+    "placeholders": { "remaining": { "type": "String" } }
+  },
+  "upgrade_or_activate_license": "Upgrade / Activate License",
+  "@upgrade_or_activate_license": {
+    "description": "Button label to activate or upgrade license."
+  },
+  "business_info_section_title": "Business Information (Invoice Header & Identity)",
+  "@business_info_section_title": {
+    "description": "Section title for store/business profile in settings."
+  },
+  "current_store_logo": "Current Business Logo",
+  "@current_store_logo": {
+    "description": "Label when a store logo is set."
+  },
+  "logo_header_hint": "Appears at the top of A4 and thermal invoices",
+  "@logo_header_hint": {
+    "description": "Helper text explaining where the logo is printed."
+  },
+  "change": "Change",
+  "@change": {
+    "description": "Button to change logo."
+  },
+  "remove_logo": "Remove Logo",
+  "@remove_logo": {
+    "description": "Tooltip to remove business logo."
+  },
+  "no_store_logo_selected": "No business logo selected",
+  "@no_store_logo_selected": {
+    "description": "Label when no logo is configured."
+  },
+  "add_logo_hint": "Add your logo for a professional header on printed invoices",
+  "@add_logo_hint": {
+    "description": "Helper text when no logo is configured."
+  },
+  "add_logo": "Add Logo",
+  "@add_logo": {
+    "description": "Button to pick a business logo."
+  },
+  "business_name_label": "Business Name",
+  "@business_name_label": {
+    "description": "Input label for store/business name."
+  },
+  "tax_number_optional_label": "Tax Number (Optional)",
+  "@tax_number_optional_label": {
+    "description": "Input label for optional tax/VAT number."
+  },
+  "invoice_footer_label": "Invoice Footer Message (Thank you or return policy)",
+  "@invoice_footer_label": {
+    "description": "Input label for invoice footer note."
+  },
+  "store_page_qr_label": "Store Page URL (Printed as QR on barcode labels)",
+  "@store_page_qr_label": {
+    "description": "Input label for store page URL."
+  },
+  "save_business_info": "Save Business Information",
+  "@save_business_info": {
+    "description": "Save button for business profile."
+  },
+  "cloud_sync_section_title": "Multi-Device Cloud Sync",
+  "@cloud_sync_section_title": {
+    "description": "Section title for Supabase multi-device sync."
+  },
+  "cloud_sync_description": "Sync products, invoices, and inventory in real time across your branches and devices.",
+  "@cloud_sync_description": {
+    "description": "Description of multi-device cloud sync."
+  },
+  "device_location_id_label": "Current Device / Branch ID",
+  "@device_location_id_label": {
+    "description": "Input label for device location identifier."
+  },
+  "device_location_id_hint": "Example: Branch-Main-POS1",
+  "@device_location_id_hint": {
+    "description": "Example hint for device location identifier."
+  },
+  "save_id": "Save ID",
+  "@save_id": {
+    "description": "Button to save device location ID."
+  },
+  "syncing_now": "Syncing...",
+  "@syncing_now": {
+    "description": "Button text while manual sync is running."
+  },
+  "sync_now": "Sync Now",
+  "@sync_now": {
+    "description": "Button text to trigger manual sync."
+  },
+  "last_auto_sync_label": "Last auto-sync: {timestamp}",
+  "@last_auto_sync_label": {
+    "description": "Label showing last periodic sync timestamp.",
+    "placeholders": { "timestamp": { "type": "String" } }
+  },
+  "not_run_yet": "Not run yet",
+  "@not_run_yet": {
+    "description": "Status when periodic sync has not run yet."
+  },
+  "last_sync_label": "Last sync: {timestamp}",
+  "@last_sync_label": {
+    "description": "Label showing last manual/completed sync timestamp.",
+    "placeholders": { "timestamp": { "type": "String" } }
+  },
+  "not_synced_yet": "Not synced yet",
+  "@not_synced_yet": {
+    "description": "Status when cloud sync has never completed."
+  },
+  "sync_status_line": "{lastRun} | Pending: {count} records",
+  "@sync_status_line": {
+    "description": "Combined sync status line showing last run and pending count.",
+    "placeholders": { "lastRun": { "type": "String" }, "count": { "type": "int" } }
+  },
+  "system_data_management_title": "System & Data Management",
+  "@system_data_management_title": {
+    "description": "Section title for users, backup, and about."
+  },
+  "users_and_permissions_title": "Users & Permissions",
+  "@users_and_permissions_title": {
+    "description": "Settings tile title for user management."
+  },
+  "users_and_permissions_subtitle": "Add cashiers and managers and configure role permissions precisely",
+  "@users_and_permissions_subtitle": {
+    "description": "Settings tile subtitle for user management."
+  },
+  "backup_and_restore_title": "Backup & Restore (Google Drive & Local)",
+  "@backup_and_restore_title": {
+    "description": "Settings tile title for backup and restore."
+  },
+  "backup_and_restore_subtitle": "Encrypt and back up databases locally and to the cloud with a recovery key",
+  "@backup_and_restore_subtitle": {
+    "description": "Settings tile subtitle for backup and restore."
+  },
+  "about_madar_title": "About MADAR ERP & Contact",
+  "@about_madar_title": {
+    "description": "Settings tile title for About & Support."
+  },
+  "about_madar_subtitle": "{version} • Developed by {developer} • {phone}",
+  "@about_madar_subtitle": {
+    "description": "Settings tile subtitle showing version, developer, and support phone.",
+    "placeholders": { "version": { "type": "String" }, "developer": { "type": "String" }, "phone": { "type": "String" } }
+  },
+  "smart_advisor_section_title": "Smart Advisor & Analytics",
+  "@smart_advisor_section_title": {
+    "description": "Section title for Smart Analytics settings."
+  },
+  "enable_smart_analytics_title": "Enable Smart Analytics & Proactive Alerts",
+  "@enable_smart_analytics_title": {
+    "description": "Switch title for enabling Smart Analytics."
+  },
+  "enable_smart_analytics_subtitle": "Forecast stock-out dates, detect shift anomalies, and alert on inactive customers automatically",
+  "@enable_smart_analytics_subtitle": {
+    "description": "Switch subtitle for Smart Analytics."
+  },
+  "gemini_api_key_label": "Free Gemini API Key (Optional for executive summary)",
+  "@gemini_api_key_label": {
+    "description": "Label for optional Gemini API key."
+  },
+  "gemini_api_key_subtitle": "100% free from Google AI Studio (no credit card) for human-friendly morning summaries",
+  "@gemini_api_key_subtitle": {
+    "description": "Subtitle explaining Gemini API key."
+  },
+  "save_key": "Save Key",
+  "@save_key": {
+    "description": "Tooltip for saving API key."
+  },
+  "gemini_key_saved": "Gemini key saved successfully",
+  "@gemini_key_saved": {
+    "description": "Snackbar after saving Gemini API key."
+  },
+  "license_and_upgrade_title": "License & Upgrade",
+  "@license_and_upgrade_title": {
+    "description": "Section title for license status in settings."
+  },
+  "checking_license_status": "Checking license status...",
+  "@checking_license_status": {
+    "description": "Loading state title for license card."
+  },
+  "please_wait_moment": "Please wait a moment...",
+  "@please_wait_moment": {
+    "description": "Loading state subtitle for license card."
+  },
+  "free_unlocked_version": "Unlocked Free Edition",
+  "@free_unlocked_version": {
+    "description": "Title when running permanent free license."
+  },
+  "all_features_unlimited": "All features available with no time limit",
+  "@all_features_unlimited": {
+    "description": "Subtitle for permanent free license."
+  },
+  "activate_paid_license": "Activate Paid License",
+  "@activate_paid_license": {
+    "description": "Button label to activate a paid license."
+  },
+  "no_active_license": "No active license",
+  "@no_active_license": {
+    "description": "Title when no license is present."
+  },
+  "activate_license_instructions": "Please activate using an activation key or (.madarlicense) file",
+  "@activate_license_instructions": {
+    "description": "Subtitle when no license is present."
+  },
+  "activate_license_now": "Activate License Now",
+  "@activate_license_now": {
+    "description": "Button label when no license is present."
+  },
+  "trial_ended_title": "Trial Period Ended{trialInfo}",
+  "@trial_ended_title": {
+    "description": "Title when a trial license has expired.",
+    "placeholders": { "trialInfo": { "type": "String" } }
+  },
+  "license_expired_title": "License Expired",
+  "@license_expired_title": {
+    "description": "Title when a paid license has expired."
+  },
+  "expired_on_preserve_data": "Expired on {date} • Your data is safe and you can upgrade immediately",
+  "@expired_on_preserve_data": {
+    "description": "Subtitle shown when license expired.",
+    "placeholders": { "date": { "type": "String" } }
+  },
+  "upgrade_and_activate_now": "Upgrade & Activate Now",
+  "@upgrade_and_activate_now": {
+    "description": "Button label when license is expired."
+  },
+  "trial_minutes_badge": " ({minutes} min)",
+  "@trial_minutes_badge": {
+    "description": "Parenthetical trial length in minutes.",
+    "placeholders": { "minutes": { "type": "int" } }
+  },
+  "trial_days_badge": " ({days} days)",
+  "@trial_days_badge": {
+    "description": "Parenthetical trial length in days.",
+    "placeholders": { "days": { "type": "int" } }
+  },
+  "ended_word": "Ended",
+  "@ended_word": {
+    "description": "Word indicating trial ended."
+  },
+  "remaining_minutes_seconds": "{minutes} min {seconds} sec remaining",
+  "@remaining_minutes_seconds": {
+    "description": "Remaining trial time in minutes and seconds.",
+    "placeholders": { "minutes": { "type": "int" }, "seconds": { "type": "int" } }
+  },
+  "remaining_seconds": "{seconds} sec remaining",
+  "@remaining_seconds": {
+    "description": "Remaining trial time in seconds.",
+    "placeholders": { "seconds": { "type": "int" } }
+  },
+  "remaining_less_than_day": "Less than a day remaining",
+  "@remaining_less_than_day": {
+    "description": "Remaining time under 24 hours."
+  },
+  "remaining_days": "{days} days remaining",
+  "@remaining_days": {
+    "description": "Remaining days.",
+    "placeholders": { "days": { "type": "int" } }
+  },
+  "trial_period_status": "Trial Period{trialInfo} — {remaining}",
+  "@trial_period_status": {
+    "description": "Title for active trial license.",
+    "placeholders": { "trialInfo": { "type": "String" }, "remaining": { "type": "String" } }
+  },
+  "expires_on_keep_data": "Expires on {date} • Upgrading preserves all your data",
+  "@expires_on_keep_data": {
+    "description": "Subtitle for active trial license.",
+    "placeholders": { "date": { "type": "String" } }
+  },
+  "upgrade_to_paid": "Upgrade to Paid Edition",
+  "@upgrade_to_paid": {
+    "description": "Button label to upgrade from trial."
+  },
+  "active_license_status": "Active License ({type}) — {remaining}",
+  "@active_license_status": {
+    "description": "Title for active paid license.",
+    "placeholders": { "type": { "type": "String" }, "remaining": { "type": "String" } }
+  },
+  "permanent_license_on_device": "Permanent license active on this device",
+  "@permanent_license_on_device": {
+    "description": "Subtitle for permanent active license."
+  },
+  "expires_on_date": "Expires on {date}",
+  "@expires_on_date": {
+    "description": "Subtitle showing license expiry date.",
+    "placeholders": { "date": { "type": "String" } }
+  },
+  "renew_or_change_license": "Renew / Change License",
+  "@renew_or_change_license": {
+    "description": "Button label to renew or replace active license."
+  },
+  "license_details_btn": "License Details",
+  "@license_details_btn": {
+    "description": "Button label to open license info screen."
+  },
+  "device_id_saved": "Device ID saved successfully",
+  "@device_id_saved": {
+    "description": "Snackbar after saving device location ID."
+  },
+  "no_internet_no_sync": "No internet connection — sync skipped",
+  "@no_internet_no_sync": {
+    "description": "Snackbar when manual sync runs offline."
+  },
+  "sync_summary_result": "Uploaded: {synced} | Downloaded: {pulled} | Failed: {failed}",
+  "@sync_summary_result": {
+    "description": "Snackbar summarizing manual sync results.",
+    "placeholders": { "synced": { "type": "int" }, "pulled": { "type": "int" }, "failed": { "type": "int" } }
+  },
+  "sync_error_message": "Sync error: {error}",
+  "@sync_error_message": {
+    "description": "Snackbar when manual sync fails.",
+    "placeholders": { "error": { "type": "String" } }
+  },
+  "business_info_saved": "Business information saved successfully",
+  "@business_info_saved": {
+    "description": "Snackbar after saving store profile."
+  },
+  "save_error_message": "Save error: {error}",
+  "@save_error_message": {
+    "description": "Snackbar when saving store profile fails.",
+    "placeholders": { "error": { "type": "String" } }
+  },
+  "about_madar_app_bar": "About MADAR — MADAR ERP",
+  "@about_madar_app_bar": {
+    "description": "AppBar title of About screen."
+  },
+  "madar_version_label": "Version 1.0.0",
+  "@madar_version_label": {
+    "description": "Localized version label."
+  },
+  "about_tagline": "{version} • Integrated POS & Accounting System",
+  "@about_tagline": {
+    "description": "Tagline under app title on About screen.",
+    "placeholders": { "version": { "type": "String" } }
+  },
+  "overview_title": "Overview",
+  "@overview_title": {
+    "description": "Overview card title on About screen."
+  },
+  "overview_body": "An integrated POS and business operations system running locally offline.\nEncrypted local SQLite database with secure cloud & local backup.\nFull support for Arabic (RTL) & English (LTR) with light and dark themes.",
+  "@overview_body": {
+    "description": "Overview card content on About screen."
+  },
+  "features_title": "Features",
+  "@features_title": {
+    "description": "Features card title on About screen."
+  },
+  "features_body": "• Invoices: Cash / Credit / Suppliers & Returns\n• Inventory, Products, Damaged Goods & Stocktaking\n• Customer & Supplier Accounting (General Ledger)\n• Comprehensive Reports: PDF / Excel\n• Staff Management: Payroll / Attendance / Vacations\n• Multi-level Role & Permission System\n• Encrypted Automatic Backup\n• Device-bound Licensing",
+  "@features_body": {
+    "description": "Features list on About screen."
+  },
+  "contact_and_support_title": "Contact & Technical Support",
+  "@contact_and_support_title": {
+    "description": "Contact card/dialog title."
+  },
+  "copyright_notice": "© 2026 {developer} — All Rights Reserved",
+  "@copyright_notice": {
+    "description": "Copyright notice on About screen.",
+    "placeholders": { "developer": { "type": "String" } }
+  },
+  "copied_label_value": "Copied {label}: {value}",
+  "@copied_label_value": {
+    "description": "Snackbar after copying contact info.",
+    "placeholders": { "label": { "type": "String" }, "value": { "type": "String" } }
+  },
+  "support_and_contact_header": "Technical Support & Contact ({developer})",
+  "@support_and_contact_header": {
+    "description": "Header of inline contact support box.",
+    "placeholders": { "developer": { "type": "String" } }
+  },
+  "phone_whatsapp_label": "Phone / WhatsApp",
+  "@phone_whatsapp_label": {
+    "description": "Title for phone/WhatsApp contact row."
+  },
+  "about_version_developer": "{version} • Developed by {developer}",
+  "@about_version_developer": {
+    "description": "Subtitle in contact dialog when showing About header.",
+    "placeholders": { "version": { "type": "String" }, "developer": { "type": "String" } }
+  },
+  "support_help_subtitle": "For help or account recovery, contact {developer}",
+  "@support_help_subtitle": {
+    "description": "Subtitle in contact dialog for support.",
+    "placeholders": { "developer": { "type": "String" } }
+  },
+  "about_short_desc": "Integrated POS, accounting, and inventory system — runs locally with high speed and reliability.",
+  "@about_short_desc": {
+    "description": "Short description in About contact dialog."
+  },
+  "tap_to_copy_hint": "Tap any contact method to copy it directly.",
+  "@tap_to_copy_hint": {
+    "description": "Hint at bottom of contact dialog."
+  },
+  "copy_tooltip": "Copy",
+  "@copy_tooltip": {
+    "description": "Tooltip on copy icon button."
+  },
+  "login_submit": "Login",
+  "@login_submit": {
+    "description": "Primary submit button text on the login screen."
+  }
 }

@@ -15,6 +15,7 @@ import 'package:pos_offline_desktop/ui/user/user_management_page.dart';
 import 'package:pos_offline_desktop/core/provider/app_database_provider.dart';
 import 'package:pos_offline_desktop/core/services/auth_service.dart';
 import 'package:pos_offline_desktop/core/provider/theme_provider.dart';
+import 'package:pos_offline_desktop/core/provider/locale_provider.dart';
 import 'package:pos_offline_desktop/core/provider/smart_advisor_provider.dart';
 import 'package:pos_offline_desktop/core/theme/madar_colors.dart';
 import 'package:pos_offline_desktop/widgets/brand/madar_contact_dialog.dart';
@@ -43,10 +44,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   final _locationIdController = TextEditingController();
   bool _smartAnalyticsEnabled = true;
   final _geminiKeyController = TextEditingController();
-  String _lastSyncedText = 'لم تتم المزامنة بعد';
-  String _lastPeriodicRunText = 'لم تتم بعد';
+  DateTime? _lastSyncedAt;
+  DateTime? _lastPeriodicRunAtValue;
   int _pendingCount = 0;
   bool _syncing = false;
+  late final ValueNotifier<DateTime?> _lastPeriodicRunAt;
 
   @override
   void initState() {
@@ -62,6 +64,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     });
 
     SettingsService.getBusinessInfo().then((info) {
+      if (!mounted) return;
       setState(() {
         _nameController.text = info['name'] ?? '';
         _phoneController.text = info['phone'] ?? '';
@@ -73,6 +76,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     });
 
     SettingsService.getBusinessLogoPath().then((path) {
+      if (!mounted) return;
       setState(() => _logoPath = path);
     });
 
@@ -80,16 +84,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
     // Live-update the "آخر مزامنة تلقائية" label whenever the periodic timer
     // fires, with no manual refresh or restart needed.
-    ref.read(syncServiceProvider).lastPeriodicRunAt.addListener(_onPeriodicRun);
+    _lastPeriodicRunAt = ref.read(syncServiceProvider).lastPeriodicRunAt;
+    _lastPeriodicRunAt.addListener(_onPeriodicRun);
   }
 
   void _onPeriodicRun() {
     final last = ref.read(syncServiceProvider).lastPeriodicRunAt.value;
     if (!mounted) return;
     setState(() {
-      _lastPeriodicRunText = last != null
-          ? 'آخر مزامنة تلقائية: ${last.toLocal()}'
-          : 'لم تتم بعد';
+      _lastPeriodicRunAtValue = last;
     });
   }
 
@@ -100,9 +103,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (!mounted) return;
     setState(() {
       _locationIdController.text = locationId;
-      _lastSyncedText = lastSynced != null
-          ? 'آخر مزامنة: ${lastSynced.toLocal()}'
-          : 'لم تتم المزامنة بعد';
+      _lastSyncedAt = lastSynced;
       _pendingCount = pending;
     });
   }
@@ -116,13 +117,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     _footerController.dispose();
     _pageUrlController.dispose();
     _locationIdController.dispose();
-    ref.read(syncServiceProvider).lastPeriodicRunAt.removeListener(_onPeriodicRun);
+    _lastPeriodicRunAt.removeListener(_onPeriodicRun);
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final isNarrow = MediaQuery.of(context).size.width < 600;
+    final currentLocale = ref.watch(localeProvider);
+    final currentPrintLanguage = ref.watch(printLanguageProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final bgColor = isDark ? const Color(0xFF0D1117) : MadarColors.lightBgApp;
     final cardBg = isDark ? const Color(0xFF161B22) : MadarColors.lightBgCard;
@@ -137,7 +140,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     return Scaffold(
       backgroundColor: bgColor,
       appBar: AppBar(
-        title: const Text('إعدادات النظام', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+        title: Text(
+          context.l10n.system_settings,
+          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+        ),
         backgroundColor: cardBg,
         foregroundColor: textColor,
         elevation: 0,
@@ -153,7 +159,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               _buildSectionCard(
                 cardBg: cardBg,
                 borderColor: borderColor,
-                title: 'المظهر والتفضيلات',
+                title: context.l10n.appearance_and_preferences,
                 icon: Icons.palette_outlined,
                 iconColor: goldColor,
                 child: Column(
@@ -180,7 +186,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 ),
                                 const Gap(2),
                                 Text(
-                                  'تفعيل المظهر الداكن لتقليل إجهاد العين أثناء العمل',
+                                  context.l10n.dark_mode_subtitle,
                                   style: TextStyle(fontSize: 12, color: subTextColor),
                                 ),
                               ],
@@ -199,6 +205,74 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             },
                           ),
                         ],
+                      ),
+                    ),
+                    const Gap(12),
+                    _buildPreferenceSelectorRow(
+                      isNarrow: isNarrow,
+                      innerBg: innerBg,
+                      borderColor: borderColor,
+                      icon: Icons.language_rounded,
+                      iconColor: blueColor,
+                      title: context.l10n.app_language,
+                      subtitle: context.l10n.app_language_subtitle,
+                      textColor: textColor,
+                      subTextColor: subTextColor,
+                      selector: SegmentedButton<String>(
+                        key: const ValueKey('app_language_selector'),
+                        showSelectedIcon: false,
+                        segments: [
+                          ButtonSegment(
+                            value: 'ar',
+                            label: Text(context.l10n.language_arabic),
+                          ),
+                          ButtonSegment(
+                            value: 'en',
+                            label: Text(context.l10n.language_english),
+                          ),
+                        ],
+                        selected: {currentLocale.languageCode},
+                        onSelectionChanged: (selection) {
+                          ref
+                              .read(localeProvider.notifier)
+                              .setLocale(Locale(selection.first));
+                        },
+                      ),
+                    ),
+                    const Gap(12),
+                    _buildPreferenceSelectorRow(
+                      isNarrow: isNarrow,
+                      innerBg: innerBg,
+                      borderColor: borderColor,
+                      icon: Icons.print_outlined,
+                      iconColor: greenColor,
+                      title: context.l10n.print_language,
+                      subtitle: context.l10n.print_language_subtitle,
+                      textColor: textColor,
+                      subTextColor: subTextColor,
+                      selector: SegmentedButton<String>(
+                        key: const ValueKey('print_language_selector'),
+                        showSelectedIcon: false,
+                        segments: [
+                          ButtonSegment(
+                            value: 'auto',
+                            label: Text(context.l10n.print_language_auto),
+                          ),
+                          ButtonSegment(
+                            value: 'ar',
+                            label: Text(context.l10n.language_arabic),
+                          ),
+                          ButtonSegment(
+                            value: 'en',
+                            label: Text(context.l10n.language_english),
+                          ),
+                        ],
+                        selected: {currentPrintLanguage},
+                        onSelectionChanged: (selection) {
+                          ref
+                              .read(printLanguageProvider.notifier)
+                              .setPrintLanguage(selection.first);
+                        },
                       ),
                     ),
                   ],
@@ -226,7 +300,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               _buildSectionCard(
                 cardBg: cardBg,
                 borderColor: borderColor,
-                title: 'معلومات النشاط التجاري (ترويسة وهوية الفاتورة)',
+                title: context.l10n.business_info_section_title,
                 icon: Icons.storefront_rounded,
                 iconColor: greenColor,
                 child: Column(
@@ -263,16 +337,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text('شعار المنشأة الحالي', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: textColor)),
+                                  Text(context.l10n.current_store_logo, style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: textColor)),
                                   const Gap(2),
-                                  Text('يظهر أعلى فواتير A4 والحراري', style: TextStyle(fontSize: 11, color: subTextColor)),
+                                  Text(context.l10n.logo_header_hint, style: TextStyle(fontSize: 11, color: subTextColor)),
                                 ],
                               ),
                             ),
                             OutlinedButton.icon(
                               onPressed: _pickLogo,
                               icon: const Icon(Icons.edit, size: 15),
-                              label: const Text('تغيير'),
+                              label: Text(context.l10n.change),
                               style: OutlinedButton.styleFrom(
                                 foregroundColor: textColor,
                                 side: BorderSide(color: borderColor),
@@ -286,7 +360,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 setState(() => _logoPath = null);
                               },
                               icon: const Icon(Icons.delete_outline, color: Colors.redAccent, size: 20),
-                              tooltip: 'حذف الشعار',
+                              tooltip: context.l10n.remove_logo,
                             ),
                           ] else ...[
                             Container(
@@ -304,16 +378,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text('لم يتم تحديد شعار للمنشأة', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: textColor)),
+                                  Text(context.l10n.no_store_logo_selected, style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: textColor)),
                                   const Gap(2),
-                                  Text('أضف شعارك ليظهر بشكل احترافي أعلى الفواتير المطبوعة', style: TextStyle(fontSize: 11, color: subTextColor)),
+                                  Text(context.l10n.add_logo_hint, style: TextStyle(fontSize: 11, color: subTextColor)),
                                 ],
                               ),
                             ),
                             OutlinedButton.icon(
                               onPressed: _pickLogo,
                               icon: const Icon(Icons.add_photo_alternate_outlined, size: 16),
-                              label: const Text('إضافة شعار'),
+                              label: Text(context.l10n.add_logo),
                               style: OutlinedButton.styleFrom(
                                 foregroundColor: blueColor,
                                 side: BorderSide(color: blueColor.withValues(alpha: 0.4)),
@@ -330,7 +404,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     if (isNarrow) ...[
                       _buildTextField(
                         controller: _nameController,
-                        label: 'اسم النشاط التجاري',
+                        label: context.l10n.business_name_label,
                         icon: Icons.store,
                         textColor: textColor,
                         subTextColor: subTextColor,
@@ -341,7 +415,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       const Gap(12),
                       _buildTextField(
                         controller: _phoneController,
-                        label: 'رقم الهاتف',
+                        label: context.l10n.phone_number,
                         icon: Icons.phone_outlined,
                         textColor: textColor,
                         subTextColor: subTextColor,
@@ -352,7 +426,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       const Gap(12),
                       _buildTextField(
                         controller: _addressController,
-                        label: 'العنوان',
+                        label: context.l10n.address,
                         icon: Icons.location_on_outlined,
                         textColor: textColor,
                         subTextColor: subTextColor,
@@ -363,7 +437,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       const Gap(12),
                       _buildTextField(
                         controller: _taxController,
-                        label: 'الرقم الضريبي (اختياري)',
+                        label: context.l10n.tax_number_optional_label,
                         icon: Icons.receipt_long_outlined,
                         textColor: textColor,
                         subTextColor: subTextColor,
@@ -377,7 +451,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           Expanded(
                             child: _buildTextField(
                               controller: _nameController,
-                              label: 'اسم النشاط التجاري',
+                              label: context.l10n.business_name_label,
                               icon: Icons.store,
                               textColor: textColor,
                               subTextColor: subTextColor,
@@ -390,7 +464,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           Expanded(
                             child: _buildTextField(
                               controller: _phoneController,
-                              label: 'رقم الهاتف',
+                              label: context.l10n.phone_number,
                               icon: Icons.phone_outlined,
                               textColor: textColor,
                               subTextColor: subTextColor,
@@ -407,7 +481,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           Expanded(
                             child: _buildTextField(
                               controller: _addressController,
-                              label: 'العنوان',
+                              label: context.l10n.address,
                               icon: Icons.location_on_outlined,
                               textColor: textColor,
                               subTextColor: subTextColor,
@@ -420,7 +494,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           Expanded(
                             child: _buildTextField(
                               controller: _taxController,
-                              label: 'الرقم الضريبي (اختياري)',
+                              label: context.l10n.tax_number_optional_label,
                               icon: Icons.receipt_long_outlined,
                               textColor: textColor,
                               subTextColor: subTextColor,
@@ -435,7 +509,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     const Gap(12),
                     _buildTextField(
                       controller: _footerController,
-                      label: 'رسالة أسفل الفاتورة (شكر أو شروط الاسترجاع)',
+                      label: context.l10n.invoice_footer_label,
                       icon: Icons.notes_outlined,
                       textColor: textColor,
                       subTextColor: subTextColor,
@@ -446,7 +520,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     const Gap(12),
                     _buildTextField(
                       controller: _pageUrlController,
-                      label: 'رابط صفحة المحل (للطباعة كـ QR على ملصقات الباركود)',
+                      label: context.l10n.store_page_qr_label,
                       hint: 'https://facebook.com/...',
                       icon: Icons.qr_code_2_rounded,
                       textColor: textColor,
@@ -462,7 +536,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       child: ElevatedButton.icon(
                         onPressed: _saveBusinessInfo,
                         icon: const Icon(Icons.check_circle_outline, size: 18),
-                        label: const Text('حفظ معلومات النشاط التجاري', style: TextStyle(fontWeight: FontWeight.bold)),
+                        label: Text(context.l10n.save_business_info, style: const TextStyle(fontWeight: FontWeight.bold)),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: greenColor,
                           foregroundColor: Colors.white,
@@ -482,22 +556,22 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               _buildSectionCard(
                 cardBg: cardBg,
                 borderColor: borderColor,
-                title: 'المزامنة السحابية متعددة الأجهزة',
+                title: context.l10n.cloud_sync_section_title,
                 icon: Icons.sync_alt_rounded,
                 iconColor: blueColor,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'مزامنة المنتجات والفواتير والمخزون بصورة لحظية بين فروعك أو أجهزتك المختلفة.',
+                      context.l10n.cloud_sync_description,
                       style: TextStyle(color: subTextColor, fontSize: 13),
                     ),
                     const Gap(14),
                     if (isNarrow) ...[
                       _buildTextField(
                         controller: _locationIdController,
-                        label: 'معرّف الجهاز / الفرع الحالي',
-                        hint: 'مثال: Branch-Main-POS1',
+                        label: context.l10n.device_location_id_label,
+                        hint: context.l10n.device_location_id_hint,
                         icon: Icons.devices_outlined,
                         textColor: textColor,
                         subTextColor: subTextColor,
@@ -511,7 +585,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         child: OutlinedButton.icon(
                           onPressed: _saveLocationId,
                           icon: const Icon(Icons.save_outlined, size: 16),
-                          label: const Text('حفظ المعرّف'),
+                          label: Text(context.l10n.save_id),
                           style: OutlinedButton.styleFrom(
                             foregroundColor: textColor,
                             side: BorderSide(color: borderColor),
@@ -526,8 +600,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           Expanded(
                             child: _buildTextField(
                               controller: _locationIdController,
-                              label: 'معرّف الجهاز / الفرع الحالي',
-                              hint: 'مثال: Branch-Main-POS1',
+                              label: context.l10n.device_location_id_label,
+                              hint: context.l10n.device_location_id_hint,
                               icon: Icons.devices_outlined,
                               textColor: textColor,
                               subTextColor: subTextColor,
@@ -540,7 +614,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           OutlinedButton.icon(
                             onPressed: _saveLocationId,
                             icon: const Icon(Icons.save_outlined, size: 16),
-                            label: const Text('حفظ المعرّف'),
+                            label: Text(context.l10n.save_id),
                             style: OutlinedButton.styleFrom(
                               foregroundColor: textColor,
                               side: BorderSide(color: borderColor),
@@ -559,72 +633,109 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(color: borderColor),
                       ),
-                      child: isNarrow
-                          ? Column(
+                      child: Builder(
+                        builder: (context) {
+                          final lastSyncedText = _lastSyncedAt != null
+                              ? context.l10n.last_sync_label(
+                                  '${_lastSyncedAt!.toLocal()}',
+                                )
+                              : context.l10n.not_synced_yet;
+                          final lastPeriodicRunText =
+                              _lastPeriodicRunAtValue != null
+                              ? context.l10n.last_auto_sync_label(
+                                  '${_lastPeriodicRunAtValue!.toLocal()}',
+                                )
+                              : context.l10n.not_run_yet;
+                          final syncStatusLine = context.l10n.sync_status_line(
+                            lastPeriodicRunText,
+                            _pendingCount,
+                          );
+                          final syncButton = ElevatedButton.icon(
+                            onPressed: _syncing ? null : _syncNow,
+                            icon: _syncing
+                                ? const SizedBox(
+                                    width: 14,
+                                    height: 14,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Icon(Icons.sync, size: 16),
+                            label: Text(
+                              _syncing
+                                  ? context.l10n.syncing_now
+                                  : context.l10n.sync_now,
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: blueColor,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 10,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              elevation: 0,
+                            ),
+                          );
+                          if (isNarrow) {
+                            return Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                Text(_lastSyncedText, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: textColor)),
+                                Text(
+                                  lastSyncedText,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: textColor,
+                                  ),
+                                ),
                                 const Gap(3),
                                 Text(
-                                  '$_lastPeriodicRunText | المعلق: $_pendingCount سجل',
-                                  style: TextStyle(fontSize: 11, color: subTextColor),
+                                  syncStatusLine,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: subTextColor,
+                                  ),
                                 ),
                                 const Gap(10),
-                                ElevatedButton.icon(
-                                  onPressed: _syncing ? null : _syncNow,
-                                  icon: _syncing
-                                      ? const SizedBox(
-                                          width: 14,
-                                          height: 14,
-                                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                                        )
-                                      : const Icon(Icons.sync, size: 16),
-                                  label: Text(_syncing ? 'جارٍ المزامنة...' : 'مزامنة يدوية الآن', style: const TextStyle(fontSize: 12)),
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: blueColor,
-                                    foregroundColor: Colors.white,
-                                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                                    elevation: 0,
-                                  ),
-                                ),
+                                syncButton,
                               ],
-                            )
-                          : Row(
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(_lastSyncedText, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: textColor)),
-                                      const Gap(3),
-                                      Text(
-                                        '$_lastPeriodicRunText | المعلق: $_pendingCount سجل',
-                                        style: TextStyle(fontSize: 11, color: subTextColor),
+                            );
+                          }
+                          return Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      lastSyncedText,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: textColor,
                                       ),
-                                    ],
-                                  ),
+                                    ),
+                                    const Gap(3),
+                                    Text(
+                                      syncStatusLine,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: subTextColor,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                ElevatedButton.icon(
-                                  onPressed: _syncing ? null : _syncNow,
-                                  icon: _syncing
-                                      ? const SizedBox(
-                                          width: 14,
-                                          height: 14,
-                                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                                        )
-                                      : const Icon(Icons.sync, size: 16),
-                                  label: Text(_syncing ? 'جارٍ المزامنة...' : 'مزامنة يدوية الآن', style: const TextStyle(fontSize: 12)),
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: blueColor,
-                                    foregroundColor: Colors.white,
-                                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                                    elevation: 0,
-                                  ),
-                                ),
-                              ],
-                            ),
+                              ),
+                              syncButton,
+                            ],
+                          );
+                        },
+                      ),
                     ),
                   ],
                 ),
@@ -636,7 +747,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               _buildSectionCard(
                 cardBg: cardBg,
                 borderColor: borderColor,
-                title: 'إدارة النظام والبيانات',
+                title: context.l10n.system_data_management_title,
                 icon: Icons.admin_panel_settings_outlined,
                 iconColor: goldColor,
                 child: Column(
@@ -644,8 +755,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     _buildSettingsTile(
                       icon: Icons.people_outline,
                       iconColor: blueColor,
-                      title: 'المستخدمون والصلاحيات',
-                      subtitle: 'إضافة الكاشير والمديرين وتعيين صلاحيات كل دور بدقة',
+                      title: context.l10n.users_and_permissions_title,
+                      subtitle: context.l10n.users_and_permissions_subtitle,
                       textColor: textColor,
                       subTextColor: subTextColor,
                       borderColor: borderColor,
@@ -662,8 +773,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     _buildSettingsTile(
                       icon: Icons.cloud_sync_outlined,
                       iconColor: greenColor,
-                      title: 'النسخ الاحتياطي والاستعادة (Google Drive & محلي)',
-                      subtitle: 'تشفير وحفظ قواعد البيانات سحابياً ومحلياً مع مفتاح الاسترداد الآمن',
+                      title: context.l10n.backup_and_restore_title,
+                      subtitle: context.l10n.backup_and_restore_subtitle,
                       textColor: textColor,
                       subTextColor: subTextColor,
                       borderColor: borderColor,
@@ -678,9 +789,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     _buildSettingsTile(
                       icon: Icons.info_outline,
                       iconColor: goldColor,
-                      title: 'حول مِدار (MADAR ERP) وطرق التواصل',
-                      subtitle:
-                          '$kMadarAppVersion • تطوير $kMadarDeveloperName • $kMadarSupportPhone',
+                      title: context.l10n.about_madar_title,
+                      subtitle: context.l10n.about_madar_subtitle(
+                        context.l10n.madar_version_label,
+                        kMadarDeveloperName,
+                        kMadarSupportPhone,
+                      ),
                       textColor: textColor,
                       subTextColor: subTextColor,
                       borderColor: borderColor,
@@ -700,7 +814,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 _buildSectionCard(
                   cardBg: cardBg,
                   borderColor: borderColor,
-                  title: 'المستشار والتحليل الذكي (Smart Analytics)',
+                  title: context.l10n.smart_advisor_section_title,
                   icon: Icons.psychology_outlined,
                   iconColor: const Color(0xFF2EA043),
                   child: Column(
@@ -720,12 +834,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    'تفعيل التحليل الذكي والتنبيهات الاستباقية',
+                                    context.l10n.enable_smart_analytics_title,
                                     style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: textColor),
                                   ),
                                   const Gap(2),
                                   Text(
-                                    'استشراف موعد نفاد البضائع، كشف شذوذ الورديات، وتنبيهات ركود العملاء تلقائياً',
+                                    context.l10n.enable_smart_analytics_subtitle,
                                     style: TextStyle(fontSize: 12, color: subTextColor),
                                   ),
                                 ],
@@ -746,12 +860,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                       const Gap(16),
                       Text(
-                        'مفتاح Gemini API المجاني (اختياري للملخص التنفيذي)',
+                        context.l10n.gemini_api_key_label,
                         style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: textColor),
                       ),
                       const Gap(4),
                       Text(
-                        'مجاني 100% من Google AI Studio (بدون بطاقة ائتمان) لصياغة ملخص الصباح بأسلوب بشري',
+                        context.l10n.gemini_api_key_subtitle,
                         style: TextStyle(fontSize: 11, color: subTextColor),
                       ),
                       const Gap(8),
@@ -764,12 +878,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                           suffixIcon: IconButton(
                             icon: const Icon(Icons.save_outlined, size: 20),
-                            tooltip: 'حفظ المفتاح',
+                            tooltip: context.l10n.save_key,
                             onPressed: () async {
+                              final savedMsg = context.l10n.gemini_key_saved;
                               await SettingsService.setGeminiApiKey(_geminiKeyController.text);
                               if (context.mounted) {
                                 ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(content: Text('تم حفظ مفتاح Gemini بنجاح')),
+                                  SnackBar(content: Text(savedMsg)),
                                 );
                               }
                             },
@@ -822,20 +937,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  String _arabicLicenseType(LicenseType type) {
+  String _localizedLicenseType(LicenseType type) {
+    final l10n = context.l10n;
     switch (type) {
       case LicenseType.free:
-        return 'نسخة مجانية';
+        return l10n.license_type_free;
       case LicenseType.trial:
-        return 'نسخة تجريبية';
+        return l10n.license_type_trial;
       case LicenseType.basic:
-        return 'أساسي';
+        return l10n.license_type_basic;
       case LicenseType.standard:
-        return 'قياسي';
+        return l10n.license_type_standard;
       case LicenseType.professional:
-        return 'احترافي';
+        return l10n.license_type_professional;
       case LicenseType.enterprise:
-        return 'مؤسسي';
+        return l10n.license_type_enterprise;
     }
   }
 
@@ -850,6 +966,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     required Color blueColor,
     required Color greenColor,
   }) {
+    final l10n = context.l10n;
     final licenseAsync = ref.watch(currentLicenseProvider);
     final license = licenseAsync.valueOrNull;
 
@@ -858,7 +975,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         license.daysRemaining >= LicenseConfig.permanentFreeThresholdDays;
     final String trialDaysLabel;
     if (LicenseConfig.freeTrialMinutes > 0) {
-      trialDaysLabel = ' (${LicenseConfig.freeTrialMinutes} دقيقة)';
+      trialDaysLabel = l10n.trial_minutes_badge(LicenseConfig.freeTrialMinutes);
     } else {
       final displayTrialDays = license == null
           ? 0
@@ -868,7 +985,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       trialDaysLabel =
           (displayTrialDays > 0 &&
               displayTrialDays < LicenseConfig.permanentFreeThresholdDays)
-          ? ' ($displayTrialDays أيام)'
+          ? l10n.trial_days_badge(displayTrialDays)
           : '';
     }
 
@@ -880,37 +997,38 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
     if (license == null) {
       if (licenseAsync.isLoading) {
-        statusTitle = 'جاري التحقق من حالة الترخيص...';
-        statusSubtitle = 'يرجى الانتظار لحظة...';
-        upgradeButtonLabel = 'ترقية / تفعيل الرخصة';
+        statusTitle = l10n.checking_license_status;
+        statusSubtitle = l10n.please_wait_moment;
+        upgradeButtonLabel = l10n.upgrade_or_activate_license;
         statusColor = blueColor;
         statusIcon = Icons.hourglass_empty_rounded;
       } else if (LicenseConfig.isPermanentFreeVersion) {
-        statusTitle = 'نسخة مجانية مفتوحة';
-        statusSubtitle = 'جميع الميزات متاحة بدون قيد زمني';
-        upgradeButtonLabel = 'تفعيل برخصة مدفوعة';
+        statusTitle = l10n.free_unlocked_version;
+        statusSubtitle = l10n.all_features_unlimited;
+        upgradeButtonLabel = l10n.activate_paid_license;
         statusColor = greenColor;
         statusIcon = Icons.verified_user_outlined;
       } else {
-        statusTitle = 'لا توجد رخصة نشطة';
-        statusSubtitle = 'يرجى تفعيل الرخصة عبر مفتاح التفعيل أو ملف (.madarlicense)';
-        upgradeButtonLabel = 'تفعيل الرخصة الآن';
+        statusTitle = l10n.no_active_license;
+        statusSubtitle = l10n.activate_license_instructions;
+        upgradeButtonLabel = l10n.activate_license_now;
         statusColor = Colors.redAccent;
         statusIcon = Icons.error_outline;
       }
     } else if (license.isExpired) {
       statusTitle = license.type == LicenseType.trial
-          ? 'انتهت الفترة التجريبية$trialDaysLabel'
-          : 'انتهت صلاحية الرخصة';
-      statusSubtitle =
-          'انتهت بتاريخ ${license.expiryDate.toString().split(' ')[0]} • بياناتك محفوظة ويمكنك الترقية فوراً';
-      upgradeButtonLabel = 'ترقية وتفعيل الرخصة الآن';
+          ? l10n.trial_ended_title(trialDaysLabel)
+          : l10n.license_expired_title;
+      statusSubtitle = l10n.expired_on_preserve_data(
+        license.expiryDate.toString().split(' ')[0],
+      );
+      upgradeButtonLabel = l10n.upgrade_and_activate_now;
       statusColor = Colors.redAccent;
       statusIcon = Icons.timer_off_outlined;
     } else if (isPermanentFree) {
-      statusTitle = 'نسخة مجانية مفتوحة';
-      statusSubtitle = 'جميع الميزات متاحة بدون قيد زمني';
-      upgradeButtonLabel = 'تفعيل برخصة مدفوعة';
+      statusTitle = l10n.free_unlocked_version;
+      statusSubtitle = l10n.all_features_unlimited;
+      upgradeButtonLabel = l10n.activate_paid_license;
       statusColor = greenColor;
       statusIcon = Icons.verified_user_outlined;
     } else if (license.type == LicenseType.trial) {
@@ -919,31 +1037,36 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (LicenseConfig.freeTrialMinutes > 0) {
         final rem = license.timeRemaining;
         remainingText = rem.inSeconds <= 0
-            ? 'منتهية'
+            ? l10n.ended_word
             : rem.inMinutes >= 1
-            ? 'متبقي ${rem.inMinutes} دقيقة و ${rem.inSeconds % 60} ثانية'
-            : 'متبقي ${rem.inSeconds} ثانية';
+            ? l10n.remaining_minutes_seconds(rem.inMinutes, rem.inSeconds % 60)
+            : l10n.remaining_seconds(rem.inSeconds);
       } else {
-        remainingText = days == 0 ? 'متبقي أقل من يوم' : 'متبقي $days يوم';
+        remainingText = days == 0
+            ? l10n.remaining_less_than_day
+            : l10n.remaining_days(days);
       }
-      statusTitle = 'فترة تجريبية$trialDaysLabel — $remainingText';
-      statusSubtitle =
-          'تنتهي بتاريخ ${license.expiryDate.toString().split(' ')[0]} • الترقية تحفظ كل بياناتك';
-      upgradeButtonLabel = 'ترقية إلى النسخة المدفوعة';
+      statusTitle = l10n.trial_period_status(trialDaysLabel, remainingText);
+      statusSubtitle = l10n.expires_on_keep_data(
+        license.expiryDate.toString().split(' ')[0],
+      );
+      upgradeButtonLabel = l10n.upgrade_to_paid;
       statusColor = days <= 3 ? Colors.orange : greenColor;
       statusIcon = Icons.hourglass_bottom_rounded;
     } else {
       final days = license.daysRemaining;
       final isLifetime = days >= LicenseConfig.permanentFreeThresholdDays;
       final remainingText = isLifetime
-          ? 'مدى الحياة'
-          : (days == 0 ? 'متبقي أقل من يوم' : 'متبقي $days يوم');
-      statusTitle =
-          'رخصة مفعّلة (${_arabicLicenseType(license.type)}) — $remainingText';
+          ? l10n.license_lifetime
+          : (days == 0 ? l10n.remaining_less_than_day : l10n.remaining_days(days));
+      statusTitle = l10n.active_license_status(
+        _localizedLicenseType(license.type),
+        remainingText,
+      );
       statusSubtitle = isLifetime
-          ? 'ترخيص دائم مفعّل على هذا الجهاز'
-          : 'تنتهي بتاريخ ${license.expiryDate.toString().split(' ')[0]}';
-      upgradeButtonLabel = 'تجديد / تغيير الرخصة';
+          ? l10n.permanent_license_on_device
+          : l10n.expires_on_date(license.expiryDate.toString().split(' ')[0]);
+      upgradeButtonLabel = l10n.renew_or_change_license;
       statusColor = (!isLifetime && days <= 5) ? Colors.orange : greenColor;
       statusIcon = Icons.verified_rounded;
     }
@@ -987,7 +1110,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         }
       },
       icon: const Icon(Icons.verified_user_outlined, size: 18),
-      label: const Text('تفاصيل الرخصة', style: TextStyle(fontSize: 13)),
+      label: Text(l10n.license_details_btn, style: const TextStyle(fontSize: 13)),
       style: OutlinedButton.styleFrom(
         foregroundColor: blueColor,
         side: BorderSide(color: borderColor),
@@ -999,7 +1122,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     return _buildSectionCard(
       cardBg: cardBg,
       borderColor: borderColor,
-      title: 'الترخيص والترقية',
+      title: l10n.license_and_upgrade_title,
       icon: Icons.workspace_premium_outlined,
       iconColor: goldColor,
       child: Column(
@@ -1064,6 +1187,67 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
+  Widget _buildPreferenceSelectorRow({
+    required bool isNarrow,
+    required Color innerBg,
+    required Color borderColor,
+    required IconData icon,
+    required Color iconColor,
+    required String title,
+    required String subtitle,
+    required Color textColor,
+    required Color subTextColor,
+    required Widget selector,
+  }) {
+    final labelRow = Row(
+      children: [
+        Icon(icon, color: iconColor, size: 22),
+        const Gap(12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: textColor),
+              ),
+              const Gap(2),
+              Text(
+                subtitle,
+                style: TextStyle(fontSize: 12, color: subTextColor),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: innerBg,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: borderColor),
+      ),
+      child: isNarrow
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                labelRow,
+                const Gap(10),
+                selector,
+              ],
+            )
+          : Row(
+              children: [
+                Expanded(child: labelRow),
+                const Gap(12),
+                selector,
+              ],
+            ),
+    );
+  }
+
   Widget _buildSectionCard({
     required Color cardBg,
     required Color borderColor,
@@ -1111,7 +1295,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                     const Gap(10),
                     Align(
-                      alignment: Alignment.centerLeft,
+                      alignment: AlignmentDirectional.centerEnd,
                       child: trailing,
                     ),
                   ],
@@ -1229,14 +1413,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Future<void> _saveLocationId() async {
+    final msg = context.l10n.device_id_saved;
     await SettingsService.setDeviceLocationId(_locationIdController.text);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('تم حفظ معرّف الجهاز بنجاح'), backgroundColor: Color(0xFF2EA043)),
+      SnackBar(content: Text(msg), backgroundColor: const Color(0xFF2EA043)),
     );
   }
 
   Future<void> _syncNow() async {
+    final l10n = context.l10n;
     setState(() => _syncing = true);
     try {
       final summary = await ref.read(syncServiceProvider).syncNow();
@@ -1245,14 +1431,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       final pending = await ref.read(syncServiceProvider).pendingCount();
       if (!mounted) return;
       setState(() {
-        _lastSyncedText = lastSynced != null
-            ? 'آخر مزامنة: ${lastSynced.toLocal()}'
-            : 'لم تتم المزامنة بعد';
+        _lastSyncedAt = lastSynced;
         _pendingCount = pending;
       });
       final message = summary.skippedOffline
-          ? 'لا يوجد اتصال بالإنترنت — لم تتم المزامنة'
-          : 'تم الرفع: ${summary.synced} | تم التحميل: ${pullSummary.pulled} | فشل: ${summary.failed + pullSummary.failed}';
+          ? l10n.no_internet_no_sync
+          : l10n.sync_summary_result(
+              summary.synced,
+              pullSummary.pulled,
+              summary.failed + pullSummary.failed,
+            );
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(message),
@@ -1264,7 +1452,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('خطأ في المزامنة: $e'), backgroundColor: Colors.redAccent),
+        SnackBar(
+          content: Text(l10n.sync_error_message(e.toString())),
+          backgroundColor: Colors.redAccent,
+        ),
       );
     } finally {
       if (mounted) setState(() => _syncing = false);
@@ -1279,11 +1470,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (result != null && result.files.single.path != null) {
       final path = result.files.single.path!;
       await SettingsService.setBusinessLogoPath(path);
-      setState(() => _logoPath = path);
+      if (mounted) setState(() => _logoPath = path);
     }
   }
 
   Future<void> _saveBusinessInfo() async {
+    final l10n = context.l10n;
     try {
       await SettingsService.setBusinessName(_nameController.text);
       await SettingsService.setBusinessPhone(_phoneController.text);
@@ -1297,16 +1489,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('تم حفظ معلومات النشاط التجاري بنجاح'),
-            backgroundColor: Color(0xFF2EA043),
+          SnackBar(
+            content: Text(l10n.business_info_saved),
+            backgroundColor: const Color(0xFF2EA043),
           ),
         );
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('خطأ في الحفظ: $e'), backgroundColor: Colors.redAccent),
+          SnackBar(
+            content: Text(l10n.save_error_message(e.toString())),
+            backgroundColor: Colors.redAccent,
+          ),
         );
       }
     }

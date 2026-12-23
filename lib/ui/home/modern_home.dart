@@ -7,6 +7,7 @@ import 'package:pos_offline_desktop/core/database/app_database.dart';
 import 'package:pos_offline_desktop/core/theme/madar_colors.dart';
 import 'package:pos_offline_desktop/core/provider/license_provider.dart';
 import 'package:pos_offline_desktop/l10n/app_localizations.dart';
+import 'package:pos_offline_desktop/l10n/l10n.dart';
 import 'package:pos_offline_desktop/screens/license/activation_screen.dart';
 import 'package:pos_offline_desktop/services/license_manager.dart';
 import 'package:pos_offline_desktop/ui/product/product.dart';
@@ -100,17 +101,17 @@ class ModernHomeScreen extends ConsumerStatefulWidget {
   /// Returns the list of tabs formatted for [ModernHomeScreen].
   static List<Tab> buildTabs(AppLocalizations l10n) {
     if (AppFeatures.isHrOnly) {
-      return const <Tab>[
+      return <Tab>[
         Tab(
-          icon: Icon(Icons.badge_outlined, size: 18),
-          text: 'الموظفين',
-          iconMargin: EdgeInsets.only(bottom: 2),
+          icon: const Icon(Icons.badge_outlined, size: 18),
+          text: l10n.tab_staff,
+          iconMargin: const EdgeInsets.only(bottom: 2),
           height: 48,
         ),
         Tab(
-          icon: Icon(Icons.assessment_outlined, size: 18),
-          text: 'تقارير الموظفين',
-          iconMargin: EdgeInsets.only(bottom: 2),
+          icon: const Icon(Icons.assessment_outlined, size: 18),
+          text: l10n.tab_staff_reports,
+          iconMargin: const EdgeInsets.only(bottom: 2),
           height: 48,
         ),
       ];
@@ -148,18 +149,18 @@ class ModernHomeScreen extends ConsumerStatefulWidget {
       // Staff (desktop only, index 4)
       if (AppFeatures.hasStaffModule &&
           !PlatformUtils.hidesStaffFeaturesOnMobile)
-        const Tab(
-          icon: Icon(Icons.badge_outlined, size: 18),
-          text: 'الموظفين',
-          iconMargin: EdgeInsets.only(bottom: 2),
+        Tab(
+          icon: const Icon(Icons.badge_outlined, size: 18),
+          text: l10n.tab_staff,
+          iconMargin: const EdgeInsets.only(bottom: 2),
           height: 48,
         ),
       // Custody — index 4 on mobile, 5 on desktop
       if (AppFeatures.hasCustodyModule)
-        const Tab(
-          icon: Icon(Icons.account_balance_wallet_outlined, size: 18),
-          text: 'العهد المالية',
-          iconMargin: EdgeInsets.only(bottom: 2),
+        Tab(
+          icon: const Icon(Icons.account_balance_wallet_outlined, size: 18),
+          text: l10n.tab_cash_custody,
+          iconMargin: const EdgeInsets.only(bottom: 2),
           height: 48,
         ),
       // Cash
@@ -227,14 +228,12 @@ class _ModernHomeScreenState extends ConsumerState<ModernHomeScreen>
         !_licenseWarningShown &&
         mounted) {
       _licenseWarningShown = true;
-      final remainingText = license.daysRemaining == 0
-          ? 'تبقى أقل من يوم على'
-          : 'تبقى ${license.daysRemaining} أيام على';
+      final msg = license.daysRemaining == 0
+          ? context.l10n.license_expiry_warning_under_day
+          : context.l10n.license_expiry_warning_days(license.daysRemaining);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            'تنبيه: $remainingText انتهاء الترخيص. يرجى التجديد.',
-          ),
+          content: Text(msg),
           backgroundColor: Colors.orange,
         ),
       );
@@ -372,6 +371,7 @@ class _ModernHomeScreenState extends ConsumerState<ModernHomeScreen>
     List<Tab> tabs,
     bool isDesktop,
   ) {
+    final l10n = context.l10n;
     return PreferredSize(
       preferredSize: Size.fromHeight(isDesktop ? 64 : 104),
       child: Container(
@@ -429,10 +429,9 @@ class _ModernHomeScreenState extends ConsumerState<ModernHomeScreen>
                               mainAxisAlignment: MainAxisAlignment.center,
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text(
-                                  'مدار ERP',
-                                  style: TextStyle(
-                                    fontFamily: 'NotoSansArabic',
+                                Text(
+                                  l10n.brand_erp_title,
+                                  style: const TextStyle(
                                     fontSize: 15,
                                     fontWeight: FontWeight.w900,
                                     letterSpacing: 0.5,
@@ -543,7 +542,7 @@ class _ModernHomeScreenState extends ConsumerState<ModernHomeScreen>
                                     ),
                                   );
                                 },
-                                tooltip: 'الإشعارات الذكية',
+                                tooltip: l10n.smart_notifications,
                               ),
                             IconButton(
                               icon: const Icon(Icons.settings_outlined, size: 20),
@@ -555,11 +554,11 @@ class _ModernHomeScreenState extends ConsumerState<ModernHomeScreen>
                                   ),
                                 );
                               },
-                              tooltip: 'الإعدادات',
+                              tooltip: l10n.settings,
                             ),
                             IconButton(
                               icon: const Icon(Icons.logout, size: 20, color: Colors.redAccent),
-                              tooltip: 'تسجيل خروج',
+                              tooltip: l10n.logout,
                               onPressed: () {
                                 ref.read(authProvider.notifier).logout();
                                 context.go('/login');
@@ -598,10 +597,9 @@ class _ModernHomeScreenState extends ConsumerState<ModernHomeScreen>
                               },
                             ),
                             const SizedBox(width: 8),
-                            const Text(
-                              'مدار ERP',
-                              style: TextStyle(
-                                fontFamily: 'NotoSansArabic',
+                            Text(
+                              l10n.brand_erp_title,
+                              style: const TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.bold,
                               ),
@@ -640,11 +638,12 @@ class _ModernHomeScreenState extends ConsumerState<ModernHomeScreen>
                                     ),
                                   );
                                 },
-                                tooltip: 'الإشعارات الذكية',
+                                tooltip: l10n.smart_notifications,
                               ),
                             const _LicenseBadge(),
                             IconButton(
                               icon: const Icon(Icons.settings_outlined, size: 20),
+                              tooltip: l10n.settings,
                               onPressed: () {
                                 Navigator.push(
                                   context,
@@ -656,6 +655,7 @@ class _ModernHomeScreenState extends ConsumerState<ModernHomeScreen>
                             ),
                             IconButton(
                               icon: const Icon(Icons.logout, size: 20, color: Colors.redAccent),
+                              tooltip: l10n.logout,
                               onPressed: () {
                                 ref.read(authProvider.notifier).logout();
                                 context.go('/login');
@@ -736,7 +736,7 @@ class _ModernHomeScreenState extends ConsumerState<ModernHomeScreen>
                       borderRadius: BorderRadius.circular(4),
                     ),
                     child: Text(
-                      '${state.unreadCount} تنبيهات',
+                      context.l10n.unread_alerts_count(state.unreadCount),
                       style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
@@ -747,7 +747,7 @@ class _ModernHomeScreenState extends ConsumerState<ModernHomeScreen>
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      'يوجد تنبيهات ذكية استباقية تتطلب انتباهك في المخزون أو العمليات المالية.',
+                      context.l10n.smart_alerts_banner_body,
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w500,
@@ -756,9 +756,9 @@ class _ModernHomeScreenState extends ConsumerState<ModernHomeScreen>
                     ),
                   ),
                   const SizedBox(width: 8),
-                  const Text(
-                    'عرض التفاصيل ←',
-                    style: TextStyle(
+                  Text(
+                    context.l10n.view_details_arrow,
+                    style: const TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
                       color: MadarColors.gold,
@@ -799,10 +799,9 @@ class _ModernHomeScreenState extends ConsumerState<ModernHomeScreen>
                 child: const Icon(Icons.bolt_rounded, size: 16, color: MadarColors.gold),
               ),
               const SizedBox(width: 10),
-              const Text(
-                'الإجراءات السريعة',
-                style: TextStyle(
-                  fontFamily: 'NotoSansArabic',
+              Text(
+                context.l10n.quick_actions,
+                style: const TextStyle(
                   fontSize: 14.5,
                   fontWeight: FontWeight.w800,
                 ),
@@ -816,8 +815,8 @@ class _ModernHomeScreenState extends ConsumerState<ModernHomeScreen>
                 Expanded(
                   child: _buildActionStripButton(
                     context,
-                    title: 'فاتورة جديدة',
-                    subtitle: 'إنشاء وطباعة فاتورة بيع',
+                    title: context.l10n.new_invoice,
+                    subtitle: context.l10n.new_invoice_subtitle,
                     icon: Icons.receipt_long_rounded,
                     color: MadarColors.gold,
                     onTap: _onNewInvoiceTap,
@@ -828,8 +827,8 @@ class _ModernHomeScreenState extends ConsumerState<ModernHomeScreen>
                 Expanded(
                   child: _buildActionStripButton(
                     context,
-                    title: 'العملاء',
-                    subtitle: 'إدارة وتتبع حسابات العملاء',
+                    title: context.l10n.customers,
+                    subtitle: context.l10n.customers_action_subtitle,
                     icon: Icons.people_alt_rounded,
                     color: const Color(0xFF388BFD),
                     onTap: () => _tabController.animateTo(2),
@@ -839,8 +838,8 @@ class _ModernHomeScreenState extends ConsumerState<ModernHomeScreen>
                 Expanded(
                   child: _buildActionStripButton(
                     context,
-                    title: 'المنتجات',
-                    subtitle: 'المخزون والأسعار والأصناف',
+                    title: context.l10n.products,
+                    subtitle: context.l10n.products_action_subtitle,
                     icon: Icons.inventory_2_rounded,
                     color: const Color(0xFF238636),
                     onTap: () => _tabController.animateTo(1),
@@ -854,8 +853,8 @@ class _ModernHomeScreenState extends ConsumerState<ModernHomeScreen>
               children: [
                 _buildActionStripButton(
                   context,
-                  title: 'فاتورة جديدة',
-                  subtitle: 'إنشاء وطباعة فاتورة بيع',
+                  title: context.l10n.new_invoice,
+                  subtitle: context.l10n.new_invoice_subtitle,
                   icon: Icons.receipt_long_rounded,
                   color: MadarColors.gold,
                   onTap: _onNewInvoiceTap,
@@ -864,8 +863,8 @@ class _ModernHomeScreenState extends ConsumerState<ModernHomeScreen>
                 const SizedBox(height: 10),
                 _buildActionStripButton(
                   context,
-                  title: 'العملاء',
-                  subtitle: 'إدارة وتتبع حسابات العملاء',
+                  title: context.l10n.customers,
+                  subtitle: context.l10n.customers_action_subtitle,
                   icon: Icons.people_alt_rounded,
                   color: const Color(0xFF388BFD),
                   onTap: () => _tabController.animateTo(2),
@@ -873,8 +872,8 @@ class _ModernHomeScreenState extends ConsumerState<ModernHomeScreen>
                 const SizedBox(height: 10),
                 _buildActionStripButton(
                   context,
-                  title: 'المنتجات',
-                  subtitle: 'المخزون والأسعار والأصناف',
+                  title: context.l10n.products,
+                  subtitle: context.l10n.products_action_subtitle,
                   icon: Icons.inventory_2_rounded,
                   color: const Color(0xFF238636),
                   onTap: () => _tabController.animateTo(1),
@@ -933,7 +932,6 @@ class _ModernHomeScreenState extends ConsumerState<ModernHomeScreen>
                     Text(
                       title,
                       style: TextStyle(
-                        fontFamily: 'NotoSansArabic',
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
                         color: Theme.of(context).colorScheme.onSurface,
@@ -943,7 +941,6 @@ class _ModernHomeScreenState extends ConsumerState<ModernHomeScreen>
                     Text(
                       subtitle,
                       style: TextStyle(
-                        fontFamily: 'NotoSansArabic',
                         fontSize: 11,
                         color: Theme.of(context)
                             .colorScheme
@@ -974,13 +971,10 @@ class _ModernHomeScreenState extends ConsumerState<ModernHomeScreen>
     if (!isOpen) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text(
-            'يجب فتح اليوم أولاً من تبويب الكاشير',
-            style: TextStyle(fontFamily: 'NotoSansArabic'),
-          ),
+          content: Text(context.l10n.open_day_first_from_cashier),
           backgroundColor: Colors.red,
           action: SnackBarAction(
-            label: 'الذهاب للكاشير',
+            label: context.l10n.go_to_cashier,
             textColor: Colors.white,
             onPressed: () => _tabController.animateTo(_cashierTabIndex),
           ),
@@ -1007,13 +1001,13 @@ class _ModernHomeScreenState extends ConsumerState<ModernHomeScreen>
             featureName: 'damaged_goods',
             lockedWidget: _buildFlavorChip(
               context,
-              'الهالك (مغلق)',
+              context.l10n.damaged_goods_locked,
               Icons.delete_sweep,
               Colors.grey,
               () {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('موديول الهوالك والتوالف غير مفعّل في ترخيصك.'),
+                  SnackBar(
+                    content: Text(context.l10n.damaged_goods_module_locked_msg),
                     backgroundColor: Colors.orange,
                   ),
                 );
@@ -1021,7 +1015,7 @@ class _ModernHomeScreenState extends ConsumerState<ModernHomeScreen>
             ),
             child: _buildFlavorChip(
               context,
-              'الهالك',
+              context.l10n.damaged_goods,
               Icons.delete_sweep,
               Colors.redAccent,
               () => context.push('/damaged-items'),
@@ -1032,13 +1026,13 @@ class _ModernHomeScreenState extends ConsumerState<ModernHomeScreen>
             featureName: 'manufacturing',
             lockedWidget: _buildFlavorChip(
               context,
-              'التصنيع (مغلق)',
+              context.l10n.manufacturing_locked,
               Icons.precision_manufacturing_outlined,
               Colors.grey,
               () {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('موديول التصنيع غير متاح في ترخيصك الحالي.'),
+                  SnackBar(
+                    content: Text(context.l10n.manufacturing_module_locked_msg),
                     backgroundColor: Colors.orange,
                   ),
                 );
@@ -1046,7 +1040,7 @@ class _ModernHomeScreenState extends ConsumerState<ModernHomeScreen>
             ),
             child: _buildFlavorChip(
               context,
-              'التصنيع',
+              context.l10n.manufacturing,
               Icons.precision_manufacturing_outlined,
               Colors.deepOrange,
               () => context.push('/manufacturing/orders'),
@@ -1055,7 +1049,7 @@ class _ModernHomeScreenState extends ConsumerState<ModernHomeScreen>
         if (AppFeatures.hasEmptyContainerTracking)
           _buildFlavorChip(
             context,
-            'البرنيكه',
+            context.l10n.barneka,
             Icons.eco,
             Colors.teal,
             () => context.push('/barneka'),
@@ -1063,7 +1057,7 @@ class _ModernHomeScreenState extends ConsumerState<ModernHomeScreen>
         if (AppFeatures.hasShipmentTracking)
           _buildFlavorChip(
             context,
-            'الشحنات',
+            context.l10n.shipments,
             Icons.local_shipping,
             Colors.amber.shade800,
             () => context.push('/shipments'),
@@ -1071,7 +1065,7 @@ class _ModernHomeScreenState extends ConsumerState<ModernHomeScreen>
         if (AppFeatures.hasEmptyContainerTracking)
           _buildFlavorChip(
             context,
-            'البرانيك المستحقة',
+            context.l10n.barnikas_due,
             Icons.assignment_return,
             Colors.teal.shade700,
             () => context.push('/empty-barnika'),
@@ -1079,7 +1073,7 @@ class _ModernHomeScreenState extends ConsumerState<ModernHomeScreen>
         if (AppFeatures.hasShipmentTracking)
           _buildFlavorChip(
             context,
-            'مديونيات العملاء',
+            context.l10n.customer_debts,
             Icons.account_balance_wallet,
             Colors.red.shade700,
             () => context.push('/customer-debts'),
@@ -1087,7 +1081,7 @@ class _ModernHomeScreenState extends ConsumerState<ModernHomeScreen>
         if (AppFeatures.hasShipmentTracking)
           _buildFlavorChip(
             context,
-            'استيراد إكسل',
+            context.l10n.import_excel,
             Icons.table_chart,
             Colors.purple,
             () => context.push('/excel-import'),
@@ -1105,7 +1099,7 @@ class _ModernHomeScreenState extends ConsumerState<ModernHomeScreen>
   ) {
     return ActionChip(
       avatar: Icon(icon, size: 16, color: color),
-      label: Text(label, style: const TextStyle(fontFamily: 'NotoSansArabic', fontSize: 12.5)),
+      label: Text(label, style: const TextStyle(fontSize: 12.5)),
       onPressed: onTap,
       backgroundColor: color.withValues(alpha: 0.1),
       side: BorderSide(color: color.withValues(alpha: 0.3)),
@@ -1273,7 +1267,7 @@ class _DashboardSummaryState extends ConsumerState<_DashboardSummary> {
           Expanded(
             child: _buildCard(
               context,
-              'مبيعات اليوم',
+              context.l10n.today_sales,
               _todaySales,
               Colors.green,
               Icons.trending_up,
@@ -1284,7 +1278,7 @@ class _DashboardSummaryState extends ConsumerState<_DashboardSummary> {
           Expanded(
             child: _buildCard(
               context,
-              'مشتريات',
+              context.l10n.purchases_label,
               _todayPurchases,
               Colors.orange,
               Icons.shopping_cart,
@@ -1295,7 +1289,7 @@ class _DashboardSummaryState extends ConsumerState<_DashboardSummary> {
           Expanded(
             child: _buildCard(
               context,
-              'مصروفات',
+              context.l10n.expenses_short_label,
               _todayExpenses,
               Colors.redAccent,
               Icons.receipt_long,
@@ -1306,7 +1300,7 @@ class _DashboardSummaryState extends ConsumerState<_DashboardSummary> {
           Expanded(
             child: _buildCard(
               context,
-              'صافي الربح',
+              context.l10n.net_profit,
               netProfit,
               netProfit >= 0 ? Colors.blue : Colors.red,
               Icons.account_balance,
@@ -1332,7 +1326,7 @@ class _DashboardSummaryState extends ConsumerState<_DashboardSummary> {
                 Expanded(
                   child: _buildCard(
                     context,
-                    'برانيك بالمخزن',
+                    context.l10n.barnikas_in_stock,
                     _remainingBarnikas.toDouble(),
                     Colors.teal,
                     Icons.eco,
@@ -1343,7 +1337,7 @@ class _DashboardSummaryState extends ConsumerState<_DashboardSummary> {
                 Expanded(
                   child: _buildCard(
                     context,
-                    'مديونيات آجل',
+                    context.l10n.credit_receivables,
                     _receivablesDue,
                     Colors.deepPurple,
                     Icons.account_balance_wallet,
@@ -1354,7 +1348,7 @@ class _DashboardSummaryState extends ConsumerState<_DashboardSummary> {
                 Expanded(
                   child: _buildCard(
                     context,
-                    'كاش متوقع',
+                    context.l10n.expected_cash,
                     _expectedCash,
                     Colors.indigo,
                     Icons.payments,
@@ -1365,7 +1359,7 @@ class _DashboardSummaryState extends ConsumerState<_DashboardSummary> {
                 Expanded(
                   child: _buildCard(
                     context,
-                    'مستحق للموردين',
+                    context.l10n.due_to_suppliers,
                     _supplierCommissionDue,
                     Colors.brown,
                     Icons.storefront,
@@ -1383,7 +1377,7 @@ class _DashboardSummaryState extends ConsumerState<_DashboardSummary> {
     final mobileCards = <Widget>[
       _buildCard(
         context,
-        'مبيعات اليوم',
+        context.l10n.today_sales,
         _todaySales,
         Colors.green,
         Icons.trending_up,
@@ -1391,7 +1385,7 @@ class _DashboardSummaryState extends ConsumerState<_DashboardSummary> {
       ),
       _buildCard(
         context,
-        'صافي الربح',
+        context.l10n.net_profit,
         netProfit,
         netProfit >= 0 ? Colors.blue : Colors.red,
         Icons.account_balance,
@@ -1399,7 +1393,7 @@ class _DashboardSummaryState extends ConsumerState<_DashboardSummary> {
       ),
       _buildCard(
         context,
-        'مشتريات',
+        context.l10n.purchases_label,
         _todayPurchases,
         Colors.orange,
         Icons.shopping_cart,
@@ -1407,7 +1401,7 @@ class _DashboardSummaryState extends ConsumerState<_DashboardSummary> {
       ),
       _buildCard(
         context,
-        'مصروفات',
+        context.l10n.expenses_short_label,
         _todayExpenses,
         Colors.redAccent,
         Icons.receipt_long,
@@ -1463,7 +1457,7 @@ class _DashboardSummaryState extends ConsumerState<_DashboardSummary> {
                 children: [
                   FittedBox(
                     fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerRight,
+                    alignment: AlignmentDirectional.centerStart,
                     child: Text(
                       amount.toStringAsFixed(2),
                       style: TextStyle(
@@ -1541,20 +1535,20 @@ class _DashboardSummaryState extends ConsumerState<_DashboardSummary> {
 class _LicenseBadge extends ConsumerWidget {
   const _LicenseBadge();
 
-  String _arabicType(LicenseType type) {
+  String _localizedLicenseType(AppLocalizations l10n, LicenseType type) {
     switch (type) {
       case LicenseType.free:
-        return 'نسخة مجانية';
+        return l10n.license_type_free;
       case LicenseType.trial:
-        return 'نسخة تجريبية';
+        return l10n.license_type_trial;
       case LicenseType.basic:
-        return 'أساسي';
+        return l10n.license_type_basic;
       case LicenseType.standard:
-        return 'قياسي';
+        return l10n.license_type_standard;
       case LicenseType.professional:
-        return 'احترافي';
+        return l10n.license_type_professional;
       case LicenseType.enterprise:
-        return 'مؤسسي';
+        return l10n.license_type_enterprise;
     }
   }
 
@@ -1592,7 +1586,7 @@ class _LicenseBadge extends ConsumerWidget {
           return _buildBadgeChip(
             color: Colors.red,
             icon: Icons.error_outline,
-            label: 'منتهي',
+            label: context.l10n.license_expired_short,
             onTap: () => _openActivation(context, ref, allowBack: false),
           );
         }
@@ -1616,24 +1610,24 @@ class _LicenseBadge extends ConsumerWidget {
             license.type == LicenseType.trial;
         final String label;
         if (license.isExpired) {
-          label = 'منتهي';
+          label = context.l10n.license_expired_short;
         } else if (isPermanentFree) {
-          label = 'نسخة مجانية';
+          label = context.l10n.license_type_free;
         } else if (isMinuteTrial) {
           final rem = license.timeRemaining;
           if (rem.inSeconds <= 0) {
-            label = 'منتهي';
+            label = context.l10n.license_expired_short;
           } else if (rem.inMinutes >= 1) {
-            label = 'تجربة: ${rem.inMinutes} د';
+            label = context.l10n.trial_minutes_short(rem.inMinutes);
           } else {
-            label = 'تجربة: ${rem.inSeconds} ث';
+            label = context.l10n.trial_seconds_short(rem.inSeconds);
           }
         } else if (days == 0) {
-          label = 'أقل من يوم';
+          label = context.l10n.less_than_one_day;
         } else if (license.type == LicenseType.trial) {
-          label = 'تجربة: $days يوم';
+          label = context.l10n.trial_days_short(days);
         } else {
-          label = '$days يوم';
+          label = context.l10n.days_short(days);
         }
 
         return _buildBadgeChip(
@@ -1702,45 +1696,51 @@ class _LicenseBadge extends ConsumerWidget {
         !LicenseConfig.isPermanentFreeVersion ||
         license.type == LicenseType.trial ||
         license.isExpired;
+    final l10n = context.l10n;
     final String remainingText;
     if (license.isExpired) {
-      remainingText = 'منتهية الصلاحية';
+      remainingText = l10n.license_expired_full;
     } else if (isPermanentFree) {
-      remainingText = 'مدى الحياة';
+      remainingText = l10n.license_lifetime;
     } else if (LicenseConfig.freeTrialMinutes > 0 &&
         license.type == LicenseType.trial) {
       final rem = license.timeRemaining;
       if (rem.inSeconds <= 0) {
-        remainingText = 'منتهية الصلاحية';
+        remainingText = l10n.license_expired_full;
       } else if (rem.inMinutes >= 1) {
-        remainingText = '${rem.inMinutes} دقيقة و ${rem.inSeconds % 60} ثانية';
+        remainingText = l10n.duration_minutes_seconds(
+          rem.inMinutes,
+          rem.inSeconds % 60,
+        );
       } else {
-        remainingText = '${rem.inSeconds} ثانية';
+        remainingText = l10n.duration_seconds(rem.inSeconds);
       }
     } else if (days == 0) {
-      remainingText = 'أقل من يوم';
+      remainingText = l10n.less_than_one_day;
     } else {
-      remainingText = '$days يوم';
+      remainingText = l10n.days_short(days);
     }
 
     showDialog(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('حالة الترخيص'),
+        title: Text(l10n.license_status_title),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('النوع: ${_arabicType(license.type)}'),
+            Text(l10n.license_type_line(_localizedLicenseType(l10n, license.type))),
             if (license.companyName.isNotEmpty)
-              Text('الجهة: ${license.companyName}'),
+              Text(l10n.license_entity_line(license.companyName)),
             if (!isPermanentFree)
               Text(
-                'انتهاء الصلاحية: ${license.expiryDate.toString().split(' ')[0]}',
+                l10n.license_expiry_line(
+                  license.expiryDate.toString().split(' ')[0],
+                ),
               ),
             const SizedBox(height: 4),
             Text(
-              'المتبقي: $remainingText',
+              l10n.license_remaining_line(remainingText),
               style: TextStyle(
                 color: license.isExpired ? Colors.red : Colors.green,
                 fontWeight: FontWeight.bold,
@@ -1760,11 +1760,11 @@ class _LicenseBadge extends ConsumerWidget {
                 );
               },
               icon: const Icon(Icons.workspace_premium_rounded, size: 18),
-              label: const Text('ترقية / تفعيل الرخصة'),
+              label: Text(l10n.upgrade_or_activate_license),
             ),
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('إغلاق'),
+            child: Text(l10n.close),
           ),
         ],
       ),

@@ -1,5 +1,4 @@
 import 'package:intl/intl.dart';
-import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:gap/gap.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -492,9 +491,7 @@ class _CustomerTransactionCardState extends State<_CustomerTransactionCard> {
     showDialog(
       context: context,
       builder: (dialogContext) {
-        return Directionality(
-          textDirection: ui.TextDirection.rtl,
-          child: AlertDialog(
+        return AlertDialog(
             title: const Text('تعديل بيانات العميل'),
             content: SingleChildScrollView(
               child: Column(
@@ -594,7 +591,6 @@ class _CustomerTransactionCardState extends State<_CustomerTransactionCard> {
                 child: const Text('حفظ'),
               ),
             ],
-          ),
         );
       },
     );
@@ -603,9 +599,7 @@ class _CustomerTransactionCardState extends State<_CustomerTransactionCard> {
   void _confirmDeleteCustomer(BuildContext context, Customer customer) {
     showDialog(
       context: context,
-      builder: (ctx) => Directionality(
-        textDirection: ui.TextDirection.rtl,
-        child: AlertDialog(
+      builder: (ctx) => AlertDialog(
           title: const Text('تأكيد الحذف'),
           content: Text('هل أنت متأكد من حذف العميل "${customer.name}"؟'),
           actions: [
@@ -641,7 +635,6 @@ class _CustomerTransactionCardState extends State<_CustomerTransactionCard> {
             ),
           ],
         ),
-      ),
     );
   }
 

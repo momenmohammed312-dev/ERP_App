@@ -129,6 +129,20 @@ powershell -ExecutionPolicy Bypass -File "C:\Users\Momen\.gemini\config\scripts\
   ```
 - **فرع الدمج المعتمد:** فرع العمل والدمج المستهدف لجميع الـ agents دائماً هو `integration/all-agents`.
 
+### 7.4 منظومة التراخيص السحابية الهجينة (Hybrid Cloud Licensing — FEAT-051)
+- **هيكل المجلد الموحّد:**
+  - `licensing/portal/`: لوحة التحكم السحابية (React + Vite + Tailwind + Supabase Auth + RLS)، ومعها `api/` و `vercel.json` للنقل المستقل.
+  - `licensing/cli/`: أدوات التوليد التفاعلية والمحاكي المحلي (`issue_license.ps1`, `issue_license.bat`, `license_simulator.js`).
+  - `licensing/README.md`: دليل الروابط الحية والنشر وأوامر التشغيل.
+  - `supabase/`: يبقى في الجذر لتوافق Supabase CLI (مشروع `madar-licensing` المستقل `agpigbqwxhglkcrhffmc` معزول عن قواعد مزامنة الفواتير).
+  - `tools/license_issuer.js`: مُصدّر CLI المرجعي المستخدم في `test/unit/services/license_issuer_roundtrip_test.dart`.
+- **قابلية النقل وعدم التقييد (Zero Lock-in):** التطبيقات تتصل فقط برابط REST قياسي (`LICENSE_API_URL`) وتتحقق من RS256 JWT قياسي وقاعدة PostgreSQL قياسية.
+- **أمان المفاتيح والعملاء القدامى (إلزامي):**
+  - ممنوع وضع `LICENSE_PRIVATE_KEY` أو `SUPABASE_SERVICE_ROLE_KEY` داخل المستودع أو المتصفح أو متغيرات `VITE_*`.
+  - **ممنوع إلغاء ترخيص موقّع بـ RS256 عند رد `404 Not Found` أثناء `checkin` الخلفي** (`shouldRevokeOnCheckin` يقتصر على `403` الصريحة فقط: `suspended`, `revoked`, `expired`, `wrongDevice`) لحماية العملاء القدامى غير المسجَّلين بعد في السحابة.
+  - **الاستيراد المحلي لملف `.madarlicense` يُحفظ دائماً بوضع `offline_file`** (حتى للملفات القديمة الخالية من claim `license_mode`) حتى لا يتأثر بالـ heartbeat التلقائي.
+  - انقطاع الإنترنت أو أخطاء `5xx` لا تُوقف التطبيق ولا تصفّر `last_online_validation`.
+
 ## 8. قبل ما تبدأ أي مرحلة تنفيذ
 
 1. اقرأ ملف الخطة الحالي (`vegetable_market_flavor_plan.md` أو المكافئ للـflavor اللي بتشتغل عليه) وملف التذكرة المعني في `MADAR/bug issues/`

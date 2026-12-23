@@ -8,12 +8,15 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 
+import 'package:pos_offline_desktop/core/database/app_database.dart';
 import 'package:pos_offline_desktop/core/provider/app_database_provider.dart';
 import 'package:pos_offline_desktop/core/provider/auth_provider.dart';
 import 'package:pos_offline_desktop/core/theme/madar_colors.dart';
+import 'package:pos_offline_desktop/services/attendance/attendance_report_service.dart';
 import 'package:pos_offline_desktop/services/staff/staff_report_export_builder.dart';
 import 'package:pos_offline_desktop/services/staff/staff_reports_center_service.dart';
 import 'package:pos_offline_desktop/ui/staff/attendance_reports_page.dart';
+import 'package:pos_offline_desktop/ui/staff/widgets/reward_penalty_dialog.dart';
 import 'package:pos_offline_desktop/ui/staff/widgets/staff_pdf_preview_dialog.dart';
 
 class StaffReportsCenterPage extends ConsumerStatefulWidget {
@@ -383,6 +386,77 @@ class _StaffReportsCenterPageState extends ConsumerState<StaffReportsCenterPage>
     );
   }
 
+  Future<void> _openAddRewardPenalty(String initialType) async {
+    final db = ref.read(appDatabaseProvider);
+    final user = ref.read(authProvider);
+    final allStaff = await db.staffManagementDao.getAllStaff();
+    if (!mounted) return;
+    Staff? preselected;
+    if (_scope == StaffReportScope.singleEmployee && _selectedStaffId != null) {
+      for (final s in allStaff) {
+        if (s.staffId == _selectedStaffId) {
+          preselected = s;
+          break;
+        }
+      }
+    }
+    final saved = await RewardPenaltyDialog.show(
+      context,
+      db: db,
+      staffList: allStaff,
+      initialStaff: preselected,
+      initialType: initialType,
+      issuedBy: user?.username ?? 'ui',
+    );
+    if (saved && mounted) {
+      _showSnack(
+        initialType == 'penalty'
+            ? 'تم تسجيل الخصم / الجزاء بنجاح'
+            : 'تم تسجيل المكافأة / الإضافي بنجاح',
+      );
+      await _loadReport();
+    }
+  }
+
+  Future<void> _deleteRewardPenaltyEntry(RewardPenaltyReportEntry entry) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('تأكيد الحذف'),
+        content: Text(
+          'هل تريد إلغاء السجل "${entry.title}" للموظف ${entry.staffName}؟',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('تراجع'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: MadarColors.error,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('حذف'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final db = ref.read(appDatabaseProvider);
+    final ok = await AttendanceReportService(
+      db.staffManagementDao,
+    ).deleteRewardFromApi(entry.id);
+    if (!mounted) return;
+    if (ok) {
+      _showSnack('تم إلغاء السجل بنجاح');
+      await _loadReport();
+    } else {
+      _showSnack('تعذر إلغاء السجل', isError: true);
+    }
+  }
+
   Widget _buildHeaderActions(bool exportDisabled) {
     final btnStyle = OutlinedButton.styleFrom(
       foregroundColor: context.textPrimary,
@@ -410,6 +484,34 @@ class _StaffReportsCenterPageState extends ConsumerState<StaffReportsCenterPage>
           icon: const Icon(Icons.download_outlined, size: 18),
           label: const Text('CSV'),
           style: btnStyle,
+        ),
+        OutlinedButton.icon(
+          onPressed: () => _openAddRewardPenalty('reward'),
+          icon: const Icon(
+            Icons.add_circle_outline,
+            size: 18,
+            color: MadarColors.success,
+          ),
+          label: const Text('إضافة مكافأة'),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: MadarColors.success,
+            side: BorderSide(color: MadarColors.success.withValues(alpha: 0.45)),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          ),
+        ),
+        OutlinedButton.icon(
+          onPressed: () => _openAddRewardPenalty('penalty'),
+          icon: const Icon(
+            Icons.remove_circle_outline,
+            size: 18,
+            color: MadarColors.error,
+          ),
+          label: const Text('إضافة خصم'),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: MadarColors.error,
+            side: BorderSide(color: MadarColors.error.withValues(alpha: 0.45)),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          ),
         ),
         OutlinedButton.icon(
           onPressed: () => showDialog<void>(
@@ -542,6 +644,8 @@ class _StaffReportsCenterPageState extends ConsumerState<StaffReportsCenterPage>
             chip('الانصراف', StaffReportType.departure),
             chip('السلف', StaffReportType.advances),
             chip('الأذونات', StaffReportType.permissions),
+            chip('المكافآت والإضافي', StaffReportType.rewards),
+            chip('الخصومات والجزاءات', StaffReportType.penalties),
           ],
         ),
       ),
@@ -830,10 +934,136 @@ class _StaffReportsCenterPageState extends ConsumerState<StaffReportsCenterPage>
     }
 
     if (dataset.rows.isEmpty) return _buildEmptyState();
-    if (_scope == StaffReportScope.singleEmployee) {
-      return _buildSingleReportTable(dataset, showTitle: true);
+
+    final mainTable = _scope == StaffReportScope.singleEmployee
+        ? _buildSingleReportTable(dataset, showTitle: true)
+        : _buildAllEmployeesTable(dataset);
+
+    if (_selectedType == StaffReportType.rewards &&
+        bundle.rewardsReport != null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          mainTable,
+          const SizedBox(height: 12),
+          _buildRewardsPenaltiesEntriesCard(
+            'تفاصيل المكافآت والإضافي',
+            bundle.rewardsReport!,
+          ),
+        ],
+      );
     }
-    return _buildAllEmployeesTable(dataset);
+    if (_selectedType == StaffReportType.penalties &&
+        bundle.penaltiesReport != null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          mainTable,
+          const SizedBox(height: 12),
+          _buildRewardsPenaltiesEntriesCard(
+            'تفاصيل الخصومات والجزاءات',
+            bundle.penaltiesReport!,
+          ),
+        ],
+      );
+    }
+    if (_selectedType == StaffReportType.advances &&
+        dataset.dossierSections.isNotEmpty) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          mainTable,
+          const SizedBox(height: 12),
+          for (final section in dataset.dossierSections) ...[
+            _buildDossierSection(section, bundle.salaryRestricted),
+            const SizedBox(height: 10),
+          ],
+        ],
+      );
+    }
+    return mainTable;
+  }
+
+  Widget _buildRewardsPenaltiesEntriesCard(
+    String title,
+    RewardsPenaltiesReport report,
+  ) {
+    final isPenalty = report.kind == 'penalty';
+    final color = isPenalty ? MadarColors.error : MadarColors.success;
+    return Card(
+      color: context.bgCard,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: context.borderColor),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: TextStyle(
+                color: context.textPrimary,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 8),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: DataTable(
+                headingRowColor: WidgetStatePropertyAll(context.bgSurface),
+                columns: const [
+                  DataColumn(label: Text('التاريخ')),
+                  DataColumn(label: Text('الكود')),
+                  DataColumn(label: Text('الاسم')),
+                  DataColumn(label: Text('التصنيف')),
+                  DataColumn(label: Text('البيان / السبب')),
+                  DataColumn(label: Text('المبلغ')),
+                  DataColumn(label: Text('بواسطة')),
+                  DataColumn(label: Text('ملاحظات')),
+                  DataColumn(label: Text('إجراء')),
+                ],
+                rows: [
+                  for (final entry in report.entries)
+                    DataRow(
+                      cells: [
+                        DataCell(Text(entry.effectiveDate)),
+                        DataCell(Text(entry.staffId)),
+                        DataCell(Text(entry.staffName)),
+                        DataCell(Text(entry.categoryLabel)),
+                        DataCell(Text(entry.title)),
+                        DataCell(
+                          Text(
+                            entry.amount.toStringAsFixed(2),
+                            style: TextStyle(
+                              color: color,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        DataCell(Text(entry.issuedBy)),
+                        DataCell(Text(entry.notes ?? '')),
+                        DataCell(
+                          IconButton(
+                            tooltip: 'حذف',
+                            icon: const Icon(
+                              Icons.delete_outline,
+                              color: MadarColors.error,
+                              size: 18,
+                            ),
+                            onPressed: () => _deleteRewardPenaltyEntry(entry),
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _buildEmptyState() {
@@ -1141,6 +1371,10 @@ class _StaffReportsCenterPageState extends ConsumerState<StaffReportsCenterPage>
         return MadarColors.success;
       case 'vacation':
         return const Color(0xFF0EA5E9);
+      case 'reward':
+        return MadarColors.success;
+      case 'penalty':
+        return MadarColors.error;
       default:
         return context.primaryColor;
     }
@@ -1160,6 +1394,10 @@ class _StaffReportsCenterPageState extends ConsumerState<StaffReportsCenterPage>
         return 'راتب';
       case 'vacation':
         return 'إجازة';
+      case 'reward':
+        return 'مكافأة / إضافي';
+      case 'penalty':
+        return 'خصم / جزاء';
       default:
         return category;
     }

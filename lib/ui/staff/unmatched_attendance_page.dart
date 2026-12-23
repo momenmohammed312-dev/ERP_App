@@ -101,14 +101,7 @@ class _UnmatchedAttendancePageState
         }
         continue;
       }
-      final allStaff = await staffDao.getAllStaff();
-      int maxN = 0;
-      for (final s in allStaff) {
-        final n =
-            int.tryParse(s.staffId.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
-        if (n > maxN) maxN = n;
-      }
-      final newStaffId = 'STAFF${(maxN + 1).toString().padLeft(4, '0')}';
+      final newStaffId = await staffDao.generateNextStaffId();
       final now = DateTime.now();
       await staffDao.addStaff(
         StaffTableCompanion.insert(

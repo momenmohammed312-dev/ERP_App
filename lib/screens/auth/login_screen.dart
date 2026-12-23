@@ -5,9 +5,11 @@ import 'package:pos_offline_desktop/core/database/app_database.dart';
 import 'package:pos_offline_desktop/core/models/user_model.dart';
 import 'package:pos_offline_desktop/core/provider/app_database_provider.dart';
 import 'package:pos_offline_desktop/core/provider/auth_provider.dart';
+import 'package:pos_offline_desktop/core/provider/locale_provider.dart';
 import 'package:pos_offline_desktop/core/services/auth_service.dart';
 import 'package:pos_offline_desktop/core/services/settings_service.dart';
 import 'package:pos_offline_desktop/core/utils/security_utils.dart';
+import 'package:pos_offline_desktop/l10n/l10n.dart';
 import 'package:pos_offline_desktop/ui/user/user_management_page.dart';
 import 'package:pos_offline_desktop/widgets/brand/madar_contact_dialog.dart';
 import 'package:pos_offline_desktop/widgets/brand/madar_logo.dart';
@@ -93,6 +95,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   Future<void> _login() async {
     if (!_formKey.currentState!.validate()) return;
 
+    final l10n = context.l10n;
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -108,35 +111,38 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
         password,
       );
       if (authenticatedUser == null) {
-        String errorMsg = 'اسم المستخدم أو كلمة المرور غير صحيحة';
+        String errorMsg = l10n.login_invalid_credentials;
         if (!SecurityUtils.isSuperAdminUsername(username)) {
           final existingUser = await db.userDao.getUserByUsername(username);
           if (existingUser != null) {
             if (!existingUser.isActive) {
-              errorMsg = 'هذا الحساب معطّل. تواصل مع المسؤول.';
+              errorMsg = l10n.login_account_disabled;
             } else if (existingUser.lockedUntil != null &&
                 existingUser.lockedUntil!.isAfter(DateTime.now())) {
               final remaining = existingUser.lockedUntil!
                   .difference(DateTime.now())
                   .inMinutes
                   .clamp(1, 5);
-              errorMsg =
-                  'تم قفل الحساب مؤقتاً بسبب محاولات خاطئة متكررة. حاول بعد $remaining دقائق.';
+              errorMsg = l10n.login_account_locked(remaining);
             }
           }
         }
-        setState(() {
-          _errorMessage = errorMsg;
-          _isLoading = false;
-        });
+        if (mounted) {
+          setState(() {
+            _errorMessage = errorMsg;
+            _isLoading = false;
+          });
+        }
         return;
       }
 
       if (!authenticatedUser.isActive) {
-        setState(() {
-          _errorMessage = 'هذا الحساب معطّل. تواصل مع المسؤول.';
-          _isLoading = false;
-        });
+        if (mounted) {
+          setState(() {
+            _errorMessage = l10n.login_account_disabled;
+            _isLoading = false;
+          });
+        }
         return;
       }
 
@@ -152,7 +158,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     } catch (e) {
       if (mounted) {
         setState(() {
-          _errorMessage = 'حدث خطأ أثناء تسجيل الدخول: $e';
+          _errorMessage = l10n.login_error_with_details(e.toString());
           _isLoading = false;
         });
       }
@@ -198,92 +204,88 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   }
 
   Future<void> _openPreAuthUserManagement() async {
+    final l10n = context.l10n;
     final passwordCtrl = TextEditingController();
     final isLight = Theme.of(context).brightness == Brightness.light;
     final isAuthorized = await showDialog<bool>(
       context: context,
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
-          backgroundColor: isLight ? Colors.white : _bgCard,
-          title: Row(
-            children: [
-              const Icon(Icons.admin_panel_settings, color: Colors.orange),
-              const SizedBox(width: 8),
-              Text(
-                'صلاحية المدير مطلوبة',
-                style: TextStyle(
-                  color: isLight ? MadarColors.lightDeepCobalt : Colors.white,
-                  fontFamily: 'NotoSansArabic',
-                ),
+      builder: (ctx) => AlertDialog(
+        backgroundColor: isLight ? Colors.white : _bgCard,
+        title: Row(
+          children: [
+            const Icon(Icons.admin_panel_settings, color: Colors.orange),
+            const SizedBox(width: 8),
+            Text(
+              l10n.admin_permission_required,
+              style: TextStyle(
+                color: isLight ? MadarColors.lightDeepCobalt : Colors.white,
               ),
-            ],
-          ),
-          content: SizedBox(
-            width: 380,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'أدخل كلمة مرور المدير (أو رمز السوبر أدمن) لإدارة المستخدمين:',
-                  style: TextStyle(
-                    color: isLight ? MadarColors.lightTextSecondary : _textMuted,
-                    fontFamily: 'NotoSansArabic',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: passwordCtrl,
-                  obscureText: true,
-                  textDirection: TextDirection.ltr,
-                  style: TextStyle(
-                    color: isLight ? MadarColors.lightTextPrimary : Colors.white,
-                  ),
-                  decoration: InputDecoration(
-                    labelText: 'كلمة مرور المدير',
-                    labelStyle: TextStyle(
-                      color: isLight ? MadarColors.lightTextSecondary : _textMuted,
-                    ),
-                    border: const OutlineInputBorder(),
-                    prefixIcon: Icon(
-                      Icons.lock,
-                      color: isLight ? MadarColors.lightTextSecondary : _textMuted,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                buildMadarContactInlineBox(ctx),
-              ],
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text(
-                'إلغاء',
+          ],
+        ),
+        content: SizedBox(
+          width: 380,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                l10n.enter_admin_password_for_users,
                 style: TextStyle(
                   color: isLight ? MadarColors.lightTextSecondary : _textMuted,
                 ),
               ),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: isLight ? MadarColors.lightPrimary : _gold,
-                foregroundColor: isLight ? Colors.white : _bgDark,
+              const SizedBox(height: 12),
+              TextField(
+                controller: passwordCtrl,
+                obscureText: true,
+                textDirection: TextDirection.ltr,
+                style: TextStyle(
+                  color: isLight ? MadarColors.lightTextPrimary : Colors.white,
+                ),
+                decoration: InputDecoration(
+                  labelText: l10n.admin_password_label,
+                  labelStyle: TextStyle(
+                    color: isLight ? MadarColors.lightTextSecondary : _textMuted,
+                  ),
+                  border: const OutlineInputBorder(),
+                  prefixIcon: Icon(
+                    Icons.lock,
+                    color: isLight ? MadarColors.lightTextSecondary : _textMuted,
+                  ),
+                ),
               ),
-              onPressed: () async {
-                final db = ref.read(appDatabaseProvider);
-                final nav = Navigator.of(ctx);
-                final ok = await db.userDao.authenticateAnyAdmin(
-                  passwordCtrl.text,
-                );
-                nav.pop(ok);
-              },
-              child: const Text('تأكيد'),
-            ),
-          ],
+              const SizedBox(height: 14),
+              buildMadarContactInlineBox(ctx),
+            ],
+          ),
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(
+              l10n.cancel,
+              style: TextStyle(
+                color: isLight ? MadarColors.lightTextSecondary : _textMuted,
+              ),
+            ),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: isLight ? MadarColors.lightPrimary : _gold,
+              foregroundColor: isLight ? Colors.white : _bgDark,
+            ),
+            onPressed: () async {
+              final db = ref.read(appDatabaseProvider);
+              final nav = Navigator.of(ctx);
+              final ok = await db.userDao.authenticateAnyAdmin(
+                passwordCtrl.text,
+              );
+              nav.pop(ok);
+            },
+            child: Text(l10n.confirm),
+          ),
+        ],
       ),
     );
     passwordCtrl.dispose();
@@ -306,30 +308,73 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   @override
   Widget build(BuildContext context) {
     final isLight = Theme.of(context).brightness == Brightness.light;
+    final currentLocale = ref.watch(localeProvider);
+    final nextLangLabel = currentLocale.languageCode == 'ar'
+        ? context.l10n.language_english
+        : context.l10n.language_arabic;
+
     return Scaffold(
       backgroundColor: isLight ? const Color(0xFFF1F5F9) : _bgDark,
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: isLight
-                ? const [Color(0xFFF8FAFC), Color(0xFFEDF2F7), Color(0xFFE2E8F0)]
-                : const [Color(0xFF0D1117), Color(0xFF161B22), Color(0xFF0D1117)],
-          ),
-        ),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final isDesktop = constraints.maxWidth >= 840;
-
-            return Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-                child: isDesktop ? _buildDesktopSplitLayout(isLight) : _buildMobileLayout(isLight),
+      body: Stack(
+        children: [
+          Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: isLight
+                    ? const [Color(0xFFF8FAFC), Color(0xFFEDF2F7), Color(0xFFE2E8F0)]
+                    : const [Color(0xFF0D1117), Color(0xFF161B22), Color(0xFF0D1117)],
               ),
-            );
-          },
-        ),
+            ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final isDesktop = constraints.maxWidth >= 840;
+
+                return Center(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+                    child: isDesktop
+                        ? _buildDesktopSplitLayout(isLight)
+                        : _buildMobileLayout(isLight),
+                  ),
+                );
+              },
+            ),
+          ),
+          SafeArea(
+            child: Align(
+              alignment: AlignmentDirectional.topEnd,
+              child: Padding(
+                padding: const EdgeInsetsDirectional.only(top: 12, end: 16),
+                child: ActionChip(
+                  key: const ValueKey('login_language_toggle'),
+                  avatar: Icon(
+                    Icons.language_rounded,
+                    size: 16,
+                    color: isLight ? MadarColors.lightPrimary : _gold,
+                  ),
+                  label: Text(
+                    nextLangLabel,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: isLight ? MadarColors.lightDeepCobalt : Colors.white,
+                    ),
+                  ),
+                  backgroundColor: isLight
+                      ? Colors.white.withValues(alpha: 0.92)
+                      : _bgCard.withValues(alpha: 0.92),
+                  side: BorderSide(
+                    color: isLight ? const Color(0xFFCBD5E1) : _border,
+                  ),
+                  onPressed: () =>
+                      ref.read(localeProvider.notifier).toggleLocale(),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -389,9 +434,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Text(
-                            'مرحبًا بعودتك',
+                            context.l10n.welcome_back,
                             style: TextStyle(
-                              fontFamily: 'NotoSansArabic',
                               fontSize: 26,
                               fontWeight: FontWeight.w900,
                               color: isLight ? MadarColors.lightDeepCobalt : Colors.white,
@@ -401,9 +445,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            'سجّل الدخول للمتابعة إلى منظومة إدارة الأعمال',
+                            context.l10n.login_subtitle_desktop,
                             style: TextStyle(
-                              fontFamily: 'NotoSansArabic',
                               fontSize: 13.5,
                               color: isLight ? const Color(0xFF64748B) : _textMuted,
                             ),
@@ -436,8 +479,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                             radius: 1.1,
                             colors: [Color(0xFF1E2A3A), Color(0xFF0D1117)],
                           ),
-                    border: Border(
-                      right: BorderSide(
+                    border: BorderDirectional(
+                      end: BorderSide(
                         color: isLight ? const Color(0xFFBAE6FD) : _border.withValues(alpha: 0.8),
                       ),
                     ),
@@ -455,10 +498,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                       ),
                       const SizedBox(height: 18),
                       if (isLight)
-                        const Text(
-                          'مِدار',
-                          style: TextStyle(
-                            fontFamily: 'NotoSansArabic',
+                        Text(
+                          context.l10n.brand_short_name,
+                          style: const TextStyle(
                             fontSize: 34,
                             fontWeight: FontWeight.w900,
                             color: MadarColors.lightDeepCobalt,
@@ -476,10 +518,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
                           ).createShader(bounds),
-                          child: const Text(
-                            'مِدار',
-                            style: TextStyle(
-                              fontFamily: 'NotoSansArabic',
+                          child: Text(
+                            context.l10n.brand_short_name,
+                            style: const TextStyle(
                               fontSize: 34,
                               fontWeight: FontWeight.w900,
                               color: Colors.white,
@@ -499,9 +540,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'منظومة إدارة الأعمال',
+                        context.l10n.brand_tagline,
                         style: TextStyle(
-                          fontFamily: 'NotoSansArabic',
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
                           color: isLight ? const Color(0xFF334155) : Colors.white70,
@@ -509,9 +549,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'إدارة. تشغيل. نمو.',
+                        context.l10n.brand_motto,
                         style: TextStyle(
-                          fontFamily: 'NotoSansArabic',
                           fontSize: 11.5,
                           fontWeight: FontWeight.w500,
                           color: isLight ? const Color(0xFF64748B) : _textMuted,
@@ -521,14 +560,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                       const SizedBox(height: 28),
                       _buildTelemetryPill(
                         Icons.cloud_off_rounded,
-                        'نظام سطح المكتب غير المتصل',
+                        context.l10n.offline_desktop_system,
                         isLight ? MadarColors.lightPrimary : Colors.blueGrey.shade300,
                         isLight: isLight,
                       ),
                       const SizedBox(height: 8),
                       _buildTelemetryPill(
                         Icons.security_rounded,
-                        'قاعدة بيانات محلية مشفرة',
+                        context.l10n.encrypted_local_database,
                         isLight ? const Color(0xFF0284C7) : _gold,
                         isLight: isLight,
                       ),
@@ -586,9 +625,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
             const SizedBox(height: 12),
             Center(
               child: Text(
-                'مِدار MADAR',
+                context.l10n.brand_compact_title,
                 style: TextStyle(
-                  fontFamily: 'NotoSansArabic',
                   fontSize: 20,
                   fontWeight: FontWeight.w900,
                   color: isLight ? MadarColors.lightDeepCobalt : _gold,
@@ -597,9 +635,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
             ),
             const SizedBox(height: 20),
             Text(
-              'مرحبًا بعودتك',
+              context.l10n.welcome_back,
               style: TextStyle(
-                fontFamily: 'NotoSansArabic',
                 fontSize: 22,
                 fontWeight: FontWeight.w800,
                 color: isLight ? MadarColors.lightDeepCobalt : Colors.white,
@@ -608,9 +645,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
             ),
             const SizedBox(height: 4),
             Text(
-              'سجّل الدخول للمتابعة',
+              context.l10n.login_subtitle_mobile,
               style: TextStyle(
-                fontFamily: 'NotoSansArabic',
                 fontSize: 12.5,
                 color: isLight ? const Color(0xFF64748B) : _textMuted,
               ),
@@ -640,9 +676,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
               fontWeight: FontWeight.w600,
             ),
             decoration: InputDecoration(
-              labelText: 'اسم المستخدم',
+              labelText: context.l10n.username,
               labelStyle: TextStyle(
-                fontFamily: 'NotoSansArabic',
                 color: isLight ? const Color(0xFF64748B) : _textMuted,
               ),
               prefixIcon: Icon(
@@ -651,7 +686,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
               ),
               suffixIcon: _usernameCtrl.text.isNotEmpty
                   ? IconButton(
-                      tooltip: 'مسح اسم المستخدم',
+                      tooltip: context.l10n.clear_username,
                       icon: Icon(
                         Icons.close,
                         size: 18,
@@ -686,7 +721,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
               ),
             ),
             validator: (v) =>
-                (v == null || v.trim().isEmpty) ? 'أدخل اسم المستخدم' : null,
+                (v == null || v.trim().isEmpty) ? context.l10n.enter_username_error : null,
           ),
           const SizedBox(height: 16),
           TextFormField(
@@ -698,9 +733,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
               fontWeight: FontWeight.w600,
             ),
             decoration: InputDecoration(
-              labelText: 'كلمة المرور',
+              labelText: context.l10n.password,
               labelStyle: TextStyle(
-                fontFamily: 'NotoSansArabic',
                 color: isLight ? const Color(0xFF64748B) : _textMuted,
               ),
               prefixIcon: Icon(
@@ -739,7 +773,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
             ),
             onFieldSubmitted: (_) => _login(),
             validator: (v) =>
-                (v == null || v.isEmpty) ? 'أدخل كلمة المرور' : null,
+                (v == null || v.isEmpty) ? context.l10n.enter_password_error : null,
           ),
           const SizedBox(height: 10),
           InkWell(
@@ -769,9 +803,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'تذكرني على هذا الجهاز (دخول تلقائي عند الفتح)',
+                      context.l10n.remember_me_device,
                       style: TextStyle(
-                        fontFamily: 'NotoSansArabic',
                         fontSize: 12.5,
                         color: isLight
                             ? MadarColors.lightDeepCobalt
@@ -800,7 +833,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                     child: Text(
                       _errorMessage!,
                       style: const TextStyle(
-                        fontFamily: 'NotoSansArabic',
                         color: Colors.red,
                         fontSize: 13,
                       ),
@@ -836,10 +868,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                         color: isLight ? MadarColors.lightDeepCobalt : _bgDark,
                       ),
                     )
-                  : const Text(
-                      'تسجيل الدخول',
-                      style: TextStyle(
-                        fontFamily: 'NotoSansArabic',
+                  : Text(
+                      context.l10n.login_submit,
+                      style: const TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.bold,
                       ),
@@ -856,8 +887,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          spacing: 8,
+          runSpacing: 4,
           children: [
             TextButton.icon(
               onPressed: () => showMadarContactDialog(context),
@@ -867,9 +900,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                 color: linkColor,
               ),
               label: Text(
-                'طرق التواصل',
+                context.l10n.contact_methods,
                 style: TextStyle(
-                  fontFamily: 'NotoSansArabic',
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700,
                   color: linkColor,
@@ -885,9 +917,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                 color: linkColor,
               ),
               label: Text(
-                'إدارة المستخدمين',
+                context.l10n.user_management,
                 style: TextStyle(
-                  fontFamily: 'NotoSansArabic',
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700,
                   color: linkColor,
@@ -899,10 +930,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
         ),
         const SizedBox(height: 2),
         Text(
-          'لإعادة تعيين كلمة المرور تواصل مع المسؤول أو الدعم الفني ($kMadarSupportPhone)',
+          context.l10n.reset_password_support_hint(kMadarSupportPhone),
           textAlign: TextAlign.center,
           style: TextStyle(
-            fontFamily: 'NotoSansArabic',
             fontSize: 11,
             color: isLight
                 ? const Color(0xFF64748B)

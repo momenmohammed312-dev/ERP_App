@@ -5,6 +5,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class SettingsService {
   static const _appThemeModeKey = 'app_theme_mode';
+  static const _appLocaleKey = 'app_locale';
+  static const List<String> supportedLanguageCodes = ['ar', 'en'];
+  static const _printLanguageKey = 'print_language';
+  /// Supported values: `'auto'` (follow app UI language), `'ar'`, `'en'`.
+  static const List<String> supportedPrintLanguages = ['auto', 'ar', 'en'];
   static const _defaultInvoiceTypeKey = 'default_invoice_type';
   static const _thermalPrinterKey = 'thermal_printer_name';
   static const _a4PrinterKey = 'a4_printer_name';
@@ -30,6 +35,36 @@ class SettingsService {
       _appThemeModeKey,
       mode == ThemeMode.light ? 'light' : 'dark',
     );
+  }
+
+  static Future<Locale> getAppLocale() async {
+    final prefs = await SharedPreferences.getInstance();
+    final code = prefs.getString(_appLocaleKey) ?? 'ar';
+    if (supportedLanguageCodes.contains(code)) {
+      return Locale(code);
+    }
+    return const Locale('ar');
+  }
+
+  static Future<void> setAppLocale(Locale locale) async {
+    final prefs = await SharedPreferences.getInstance();
+    final code = supportedLanguageCodes.contains(locale.languageCode)
+        ? locale.languageCode
+        : 'ar';
+    await prefs.setString(_appLocaleKey, code);
+  }
+
+  static Future<String> getPrintLanguage() async {
+    final prefs = await SharedPreferences.getInstance();
+    final value = prefs.getString(_printLanguageKey) ?? 'auto';
+    return supportedPrintLanguages.contains(value) ? value : 'auto';
+  }
+
+  static Future<void> setPrintLanguage(String value) async {
+    final prefs = await SharedPreferences.getInstance();
+    final normalized =
+        supportedPrintLanguages.contains(value) ? value : 'auto';
+    await prefs.setString(_printLanguageKey, normalized);
   }
 
   // ─────────────────────────────────────────────────────────────────────────

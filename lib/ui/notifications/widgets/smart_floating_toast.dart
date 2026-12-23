@@ -189,7 +189,7 @@ class _SmartFloatingToastState extends State<SmartFloatingToast>
                             ),
                             const Gap(4),
                             Padding(
-                              padding: const EdgeInsets.only(left: 8),
+                              padding: const EdgeInsetsDirectional.only(end: 8),
                               child: Text(
                                 widget.alert.body,
                                 maxLines: 2,

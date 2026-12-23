@@ -10,6 +10,7 @@ import 'package:pos_offline_desktop/core/database/dao/attendance_device_dao.dart
 import 'package:pos_offline_desktop/core/database/dao/staff_management_dao.dart';
 import 'package:pos_offline_desktop/core/services/settings_service.dart';
 import 'attendance_calculation_engine.dart';
+import 'attendance_shift_bounds.dart';
 import 'attendance_source.dart';
 import 'local_hr_api_server.dart';
 import 'zkteco/zkteco_client.dart';
@@ -1148,11 +1149,19 @@ class AttendanceSyncService {
     required ScheduleConfig schedule,
   }) async {
     final date = _dateOnly(eventTime);
+    if (_isOvernightSchedule(schedule)) {
+      final cutoffMinutes =
+          AttendanceShiftBounds.overnightCheckoutCutoffMinutes(
+        workStartMinutes: schedule.workStartMinutesSinceMidnight,
+        workEndMinutes: schedule.workEndMinutesSinceMidnight,
+      );
+      return AttendanceShiftBounds.clockMinutes(eventTime) < cutoffMinutes
+          ? date.subtract(const Duration(days: 1))
+          : date;
+    }
     if (eventTime.hour >= 4) return date;
 
     final previousDate = date.subtract(const Duration(days: 1));
-    if (_isOvernightSchedule(schedule)) return previousDate;
-
     final previousRows = await _staffDao.getAttendanceOnDate(
       staffId,
       previousDate,
@@ -1261,17 +1270,30 @@ class AttendanceSyncService {
   ) async {
     final from = _dateOnly(workDate);
     final nextDay = from.add(const Duration(days: 1));
-    final to = _isOvernightSchedule(schedule)
-        ? nextDay.add(const Duration(hours: 4, minutes: 1))
+    final isOvernight = _isOvernightSchedule(schedule);
+    final cutoffMinutes = isOvernight
+        ? AttendanceShiftBounds.overnightCheckoutCutoffMinutes(
+            workStartMinutes: schedule.workStartMinutesSinceMidnight,
+            workEndMinutes: schedule.workEndMinutesSinceMidnight,
+          )
+        : 4 * 60;
+    final windowStart = isOvernight
+        ? from.add(Duration(minutes: cutoffMinutes))
+        : from;
+    final windowEnd = isOvernight
+        ? nextDay.add(Duration(minutes: cutoffMinutes))
         : from.add(const Duration(hours: 28));
     final history = await _deviceDao.getMatchedEventsForStaff(
       staffId,
-      from,
-      to,
+      windowStart,
+      windowEnd,
     );
     final relevant = <AttendanceRawEvent>[];
 
     for (final event in history) {
+      if (isOvernight && !event.eventTime.isBefore(windowEnd)) {
+        continue;
+      }
       final linkedId = event.resultingAttendanceId;
       if (linkedId == null) {
         relevant.add(event);
@@ -1279,9 +1301,9 @@ class AttendanceSyncService {
       }
       final eventDate = _dateOnly(event.eventTime);
       final isEarlyNextDay =
-          _isOvernightSchedule(schedule) &&
+          isOvernight &&
           eventDate == nextDay &&
-          event.eventTime.hour < 4;
+          AttendanceShiftBounds.clockMinutes(event.eventTime) < cutoffMinutes;
       final linkedAttendance = await _staffDao.getAttendanceById(linkedId);
       final isReparentableDeviceRow =
           linkedAttendance?.staffId == staffId &&
@@ -1331,8 +1353,10 @@ class AttendanceSyncService {
   }
 
   bool _isOvernightSchedule(ScheduleConfig schedule) {
-    return schedule.workEndMinutesSinceMidnight <=
-        schedule.workStartMinutesSinceMidnight;
+    return AttendanceShiftBounds.isOvernightSchedule(
+      workStartMinutes: schedule.workStartMinutesSinceMidnight,
+      workEndMinutes: schedule.workEndMinutesSinceMidnight,
+    );
   }
 
   DateTime _scheduleEndFor(DateTime workDate, ScheduleConfig schedule) {
@@ -1440,8 +1464,13 @@ class AttendanceSyncService {
       }
     }
     if (_isOvernightSchedule(schedule)) {
+      final cutoffMinutes =
+          AttendanceShiftBounds.overnightCheckoutCutoffMinutes(
+        workStartMinutes: schedule.workStartMinutesSinceMidnight,
+        workEndMinutes: schedule.workEndMinutesSinceMidnight,
+      );
       final nextDayStart = _dateOnly(workDate).add(const Duration(days: 1));
-      final earlyWindowEnd = nextDayStart.add(const Duration(hours: 4));
+      final earlyWindowEnd = nextDayStart.add(Duration(minutes: cutoffMinutes));
       for (final event in retainedEvents) {
         if (!event.eventTime.isBefore(nextDayStart) &&
             event.eventTime.isBefore(earlyWindowEnd) &&
@@ -1601,14 +1630,7 @@ class AttendanceSyncService {
       );
       if (existing != null) return existing.staffId;
 
-      final allStaff = await _staffDao.getAllStaff();
-      var maxId = 0;
-      for (final staff in allStaff) {
-        final numericId =
-            int.tryParse(staff.staffId.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
-        if (numericId > maxId) maxId = numericId;
-      }
-      final newStaffId = 'STAFF${(maxId + 1).toString().padLeft(4, '0')}';
+      final newStaffId = await _staffDao.generateNextStaffId();
       final now = DateTime.now();
 
       await _staffDao.addStaff(

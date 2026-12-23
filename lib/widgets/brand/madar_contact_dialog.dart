@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:pos_offline_desktop/l10n/l10n.dart';
 import 'package:pos_offline_desktop/widgets/brand/madar_logo.dart';
 
 const String kMadarSupportPhone = '01025545211';
@@ -13,14 +14,12 @@ Future<void> _copyAndNotify(
   String value,
   String label,
 ) async {
+  final message = context.l10n.copied_label_value(label, value);
   await Clipboard.setData(ClipboardData(text: value));
   if (!context.mounted) return;
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
-      content: Text(
-        'تم نسخ $label: $value',
-        style: const TextStyle(fontFamily: 'NotoSansArabic'),
-      ),
+      content: Text(message),
       duration: const Duration(seconds: 2),
       behavior: SnackBarBehavior.floating,
     ),
@@ -60,9 +59,8 @@ Widget buildMadarContactInlineBox(BuildContext context) {
             ),
             const SizedBox(width: 6),
             Text(
-              'الدعم الفني وطرق التواصل ($kMadarDeveloperName)',
+              context.l10n.support_and_contact_header(kMadarDeveloperName),
               style: TextStyle(
-                fontFamily: 'NotoSansArabic',
                 fontSize: 12,
                 fontWeight: FontWeight.bold,
                 color: textColor,
@@ -72,7 +70,7 @@ Widget buildMadarContactInlineBox(BuildContext context) {
         ),
         const SizedBox(height: 8),
         InkWell(
-          onTap: () => _copyAndNotify(context, kMadarSupportPhone, 'رقم الهاتف'),
+          onTap: () => _copyAndNotify(context, kMadarSupportPhone, context.l10n.phone_number),
           borderRadius: BorderRadius.circular(6),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 4),
@@ -98,7 +96,7 @@ Widget buildMadarContactInlineBox(BuildContext context) {
         const SizedBox(height: 4),
         InkWell(
           onTap: () =>
-              _copyAndNotify(context, kMadarSupportEmail, 'البريد الإلكتروني'),
+              _copyAndNotify(context, kMadarSupportEmail, context.l10n.email),
           borderRadius: BorderRadius.circular(6),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 4),
@@ -142,9 +140,7 @@ Future<void> showMadarContactDialog(
       final accent = isDark ? MadarColors.gold : MadarColors.lightPrimary;
       final muted = isDark ? Colors.white70 : MadarColors.lightTextSecondary;
 
-      return Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
+      return AlertDialog(
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
           ),
@@ -163,19 +159,22 @@ Future<void> showMadarContactDialog(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      showAboutHeader ? kMadarAppTitleAr : 'طرق التواصل والدعم الفني',
+                      showAboutHeader
+                          ? ctx.l10n.brand_compact_title
+                          : ctx.l10n.contact_and_support_title,
                       style: const TextStyle(
-                        fontFamily: 'NotoSansArabic',
                         fontSize: 17,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
                     Text(
                       showAboutHeader
-                          ? '$kMadarAppVersion • تطوير $kMadarDeveloperName'
-                          : 'للمساعدة أو استعادة الحساب تواصل مع $kMadarDeveloperName',
+                          ? ctx.l10n.about_version_developer(
+                              ctx.l10n.madar_version_label,
+                              kMadarDeveloperName,
+                            )
+                          : ctx.l10n.support_help_subtitle(kMadarDeveloperName),
                       style: TextStyle(
-                        fontFamily: 'NotoSansArabic',
                         fontSize: 12,
                         color: muted,
                         fontWeight: FontWeight.normal,
@@ -194,9 +193,8 @@ Future<void> showMadarContactDialog(
               children: [
                 if (showAboutHeader) ...[
                   Text(
-                    'نظام نقاط البيع والمحاسبة وإدارة المخزون المتكامل — يعمل محلياً بكفاءة وسرعة عالية.',
+                    ctx.l10n.about_short_desc,
                     style: TextStyle(
-                      fontFamily: 'NotoSansArabic',
                       fontSize: 13,
                       color: muted,
                     ),
@@ -205,25 +203,28 @@ Future<void> showMadarContactDialog(
                 ],
                 _ContactTile(
                   icon: Icons.phone_in_talk_rounded,
-                  title: 'رقم الهاتف / واتساب',
+                  title: ctx.l10n.phone_whatsapp_label,
                   value: kMadarSupportPhone,
                   accent: accent,
-                  onCopy: () => _copyAndNotify(ctx, kMadarSupportPhone, 'رقم الهاتف'),
+                  onCopy: () => _copyAndNotify(
+                    ctx,
+                    kMadarSupportPhone,
+                    ctx.l10n.phone_number,
+                  ),
                 ),
                 const SizedBox(height: 10),
                 _ContactTile(
                   icon: Icons.email_rounded,
-                  title: 'البريد الإلكتروني',
+                  title: ctx.l10n.email,
                   value: kMadarSupportEmail,
                   accent: accent,
                   onCopy: () =>
-                      _copyAndNotify(ctx, kMadarSupportEmail, 'البريد الإلكتروني'),
+                      _copyAndNotify(ctx, kMadarSupportEmail, ctx.l10n.email),
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  'اضغط على أي وسيلة تواصل لنسخها مباشرة.',
+                  ctx.l10n.tap_to_copy_hint,
                   style: TextStyle(
-                    fontFamily: 'NotoSansArabic',
                     fontSize: 11.5,
                     color: muted,
                   ),
@@ -234,14 +235,10 @@ Future<void> showMadarContactDialog(
           actions: [
             FilledButton(
               onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text(
-                'إغلاق',
-                style: TextStyle(fontFamily: 'NotoSansArabic'),
-              ),
+              child: Text(ctx.l10n.close),
             ),
           ],
-        ),
-      );
+        );
     },
   );
 }
@@ -312,7 +309,7 @@ class _ContactTile extends StatelessWidget {
               ),
               IconButton(
                 onPressed: onCopy,
-                tooltip: 'نسخ',
+                tooltip: context.l10n.copy_tooltip,
                 icon: Icon(Icons.copy_rounded, size: 18, color: accent),
               ),
             ],

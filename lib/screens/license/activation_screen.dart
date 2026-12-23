@@ -1,4 +1,3 @@
-// ignore_for_file: invalid_use_of_visible_for_testing_member
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -43,20 +42,25 @@ class _ActivationScreenState extends ConsumerState<ActivationScreen> {
     final saved = prefs.getString('custom_license_api_url');
     if (saved != null && saved.isNotEmpty) {
       _serverUrlController.text = saved;
-      OnlineLicenseService.apiUrlOverride = saved;
+      OnlineLicenseService.runtimeUrlOverride = saved;
+    } else if (LicenseConfig.licenseApiUrl.isNotEmpty) {
+      _serverUrlController.text = LicenseConfig.licenseApiUrl;
+      OnlineLicenseService.runtimeUrlOverride = null;
     } else {
-      _serverUrlController.text = 'http://192.168.0.16:8000/license_api';
-      OnlineLicenseService.apiUrlOverride ??=
-          'http://192.168.0.16:8000/license_api';
+      _serverUrlController.text = '';
+      OnlineLicenseService.runtimeUrlOverride = null;
     }
   }
 
   Future<void> _saveServerUrl() async {
     final url = _serverUrlController.text.trim();
+    final prefs = await SharedPreferences.getInstance();
     if (url.isNotEmpty) {
-      final prefs = await SharedPreferences.getInstance();
       await prefs.setString('custom_license_api_url', url);
-      OnlineLicenseService.apiUrlOverride = url;
+      OnlineLicenseService.runtimeUrlOverride = url;
+    } else {
+      await prefs.remove('custom_license_api_url');
+      OnlineLicenseService.runtimeUrlOverride = null;
     }
   }
 
@@ -267,9 +271,7 @@ class _ActivationScreenState extends ConsumerState<ActivationScreen> {
 
     return PopScope(
       canPop: widget.allowBack,
-      child: Directionality(
-        textDirection: TextDirection.rtl,
-        child: Scaffold(
+      child: Scaffold(
           backgroundColor:
               isDark ? MadarColors.bgDark : const Color(0xFFF1F5F9),
           body: Container(
@@ -348,7 +350,6 @@ class _ActivationScreenState extends ConsumerState<ActivationScreen> {
             ),
           ),
         ),
-      ),
     );
   }
 
@@ -974,9 +975,9 @@ class _ActivationScreenState extends ConsumerState<ActivationScreen> {
               ),
             ),
             onChanged: (val) {
-              if (val.trim().isNotEmpty) {
-                OnlineLicenseService.apiUrlOverride = val.trim();
-              }
+              final trimmed = val.trim();
+              OnlineLicenseService.runtimeUrlOverride =
+                  trimmed.isEmpty ? null : trimmed;
             },
           ),
         ],

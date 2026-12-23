@@ -74,7 +74,11 @@ node_modules/
 # Local secrets and environment files (never commit)
 .env
 .env.*
+!.env.example
 *.local.json
+*.pem
+*.madarlicense
+!test/fixtures/license/*.pem
 
 # Local databases and packaged artifacts
 *.db
@@ -95,6 +99,7 @@ dist/
 b2b_erp_leads.csv
 b2b_erp_leads.xlsx
 b2b_erp_sales_playbook.md
+docs/sales/
 
 # Temporary scratch files, backups, and screenshots
 *.bak

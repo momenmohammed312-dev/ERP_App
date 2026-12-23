@@ -167,9 +167,7 @@ class _ProductSelectionModalState extends State<ProductSelectionModal> {
   Widget build(BuildContext context) {
     final isMobile = PlatformUtils.isMobile;
 
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Dialog(
+    return Dialog(
         backgroundColor: const Color(0xFF1E222B),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(isMobile ? 18 : 16),
@@ -560,7 +558,6 @@ class _ProductSelectionModalState extends State<ProductSelectionModal> {
             ),
           ),
         ),
-      ),
     );
   }
 }

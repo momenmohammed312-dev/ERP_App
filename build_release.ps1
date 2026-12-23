@@ -71,6 +71,8 @@ foreach ($key in $requiredKeys) {
 
 $supabaseUrl = if ($DisableCloudSync) { '' } else { [string]$secrets.SUPABASE_URL }
 $supabaseAnonKey = if ($DisableCloudSync) { '' } else { [string]$secrets.SUPABASE_ANON_KEY }
+$licenseApiUrl = if ($secrets.PSObject.Properties['LICENSE_API_URL']) { [string]$secrets.LICENSE_API_URL } else { '' }
+$licenseApiAnonKey = if ($secrets.PSObject.Properties['LICENSE_API_ANON_KEY']) { [string]$secrets.LICENSE_API_ANON_KEY } else { '' }
 
 # ────────────────────────────────────────────────────────────────────────────
 # 1) Read current version from pubspec.yaml
@@ -124,6 +126,17 @@ $buildArgs = @(
     # Unconditional - it must NOT depend on -FreeVersion or any other flag.
     '--dart-define=ENABLE_SMART_ANALYTICS=false'
 )
+
+if (-not [string]::IsNullOrWhiteSpace($licenseApiUrl)) {
+    $buildArgs += "--dart-define=LICENSE_API_URL=$licenseApiUrl"
+    if (-not [string]::IsNullOrWhiteSpace($licenseApiAnonKey)) {
+        $buildArgs += "--dart-define=LICENSE_API_ANON_KEY=$licenseApiAnonKey"
+    }
+    $licHost = try { ([Uri]$licenseApiUrl).Host } catch { 'configured' }
+    Write-Host "[MODE] Online Licensing API: ENABLED (host: $licHost)" -ForegroundColor Cyan
+} else {
+    Write-Host '[MODE] Online Licensing API: OFFLINE-ONLY (.madarlicense)' -ForegroundColor Yellow
+}
 
 if ($DisableCloudSync) {
     Write-Host '[MODE] Cloud Sync (Supabase): DISABLED (isolated offline/local build)' -ForegroundColor Yellow

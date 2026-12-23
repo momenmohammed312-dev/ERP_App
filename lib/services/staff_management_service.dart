@@ -7,6 +7,7 @@ import '../core/models/user_model.dart';
 import '../core/services/validation/permission_validator.dart';
 import '../services/attendance/attendance_calculation_engine.dart';
 import '../services/attendance/attendance_deduction_calculator.dart';
+import '../services/attendance/attendance_shift_bounds.dart';
 
 class StaffManagementService {
   final StaffManagementDao _dao;
@@ -16,15 +17,7 @@ class StaffManagementService {
 
   // STAFF MANAGEMENT
 
-  Future<String> generateStaffId() async {
-    final existingStaff = await _dao.getAllStaff();
-    final maxId = existingStaff.fold<int>(0, (max, staff) {
-      final numericPart =
-          int.tryParse(staff.staffId.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
-      return max > numericPart ? max : numericPart;
-    });
-    return 'STAFF${(maxId + 1).toString().padLeft(4, '0')}';
-  }
+  Future<String> generateStaffId() => _dao.generateNextStaffId();
 
   Future<String> addNewStaff(
     User? user, {
@@ -764,6 +757,12 @@ class StaffManagementService {
     int lateMinutesOf(Attendance r) {
       if (r.status == 'excused' || r.status == 'excused_late') return 0;
       if (r.checkInTime == null || schedule == null) return 0;
+      final workStart = schedule.workStartMinutesSinceMidnight;
+      final workEnd = schedule.workEndMinutesSinceMidnight;
+      final isOvernight = AttendanceShiftBounds.isOvernightSchedule(
+        workStartMinutes: workStart,
+        workEndMinutes: workEnd,
+      );
       // An off-schedule day that ran through the night is not lateness: she
       // finished after the scheduled end, so there is no shift she was late to.
       // Without this the attendance summary would still count the day late
@@ -771,10 +770,18 @@ class StaffManagementService {
       // AttendanceDeductionRules, reports zero - the two would disagree.
       // Only this exemption is added; the grace-vs-shift-start basis below is
       // deliberately left untouched so normal employees see no change.
-      if (AttendanceDeductionRules.isOffScheduleMidnightCrossing(r)) return 0;
-      final ci = r.checkInTime!.hour * 60 + r.checkInTime!.minute;
-      final graceEnd =
-          schedule.workStartMinutesSinceMidnight + schedule.gracePeriodMinutes;
+      if (!isOvernight &&
+          AttendanceDeductionRules.isOffScheduleMidnightCrossing(r)) {
+        return 0;
+      }
+      final ci = isOvernight
+          ? AttendanceShiftBounds.overnightCheckInMinutes(
+              checkIn: r.checkInTime!,
+              workStartMinutes: workStart,
+              workEndMinutes: workEnd,
+            )
+          : r.checkInTime!.hour * 60 + r.checkInTime!.minute;
+      final graceEnd = workStart + schedule.gracePeriodMinutes;
       if (ci <= graceEnd) return 0;
       return ci - graceEnd;
     }

@@ -19,6 +19,7 @@ import 'package:pos_offline_desktop/core/router/go_router.dart';
 import 'package:pos_offline_desktop/core/config/theme.dart';
 import 'package:pos_offline_desktop/core/theme/madar_colors.dart';
 import 'package:pos_offline_desktop/core/provider/theme_provider.dart';
+import 'package:pos_offline_desktop/core/provider/locale_provider.dart';
 import 'package:pos_offline_desktop/core/platform/platform_utils.dart';
 import 'package:pos_offline_desktop/core/utils/logger.dart';
 import 'package:pos_offline_desktop/l10n/app_localizations.dart';
@@ -30,6 +31,7 @@ import 'package:pos_offline_desktop/services/integrity_checker.dart';
 import 'package:pos_offline_desktop/services/enhanced_backup_service.dart';
 import 'package:pos_offline_desktop/services/secure_license_storage.dart';
 import 'package:pos_offline_desktop/services/license_entitlement.dart';
+import 'package:pos_offline_desktop/services/online_license_service.dart';
 import 'package:pos_offline_desktop/core/services/periodic_license_validator.dart';
 import 'package:pos_offline_desktop/services/attendance/attendance_report_service.dart';
 import 'package:pos_offline_desktop/services/attendance/attendance_sync_service.dart';
@@ -142,10 +144,14 @@ Future<void> bootstrapApp({Flavor? flavor}) async {
     await db.userDao.createDefaultAdmin();
   });
 
-  await guard(
-    'PeriodicLicenseValidator',
-    PeriodicLicenseValidator.validateWithPeriodicCheck,
+  // Run periodic online heartbeat non-blocking so dead networks never stall cold start
+  unawaited(
+    guard(
+      'PeriodicLicenseValidator',
+      PeriodicLicenseValidator.validateWithPeriodicCheck,
+    ),
   );
+  PeriodicLicenseValidator.startHeartbeatTimer();
 
   await guard('sessionCleanup', () async {
     UserSessionService.startSessionCleanup();
@@ -245,11 +251,13 @@ class PosApp extends ConsumerStatefulWidget {
   const PosApp({super.key});
 
   /// Build light theme with compact density and scaled text on mobile platforms.
-  static ThemeData getLightTheme() {
-    final base = AppTheme.getLightTheme();
+  static ThemeData getLightTheme({Locale locale = const Locale('ar')}) {
+    final base = AppTheme.getLightTheme(locale: locale);
     final textTheme = PlatformUtils.isMobile
         ? Typography.material2021().englishLike.merge(base.textTheme)
         : base.textTheme;
+    final fontFamily = AppTheme.fontFamilyFor(locale);
+    final fontFallback = AppTheme.fontFamilyFallbackFor(locale);
 
     return base.copyWith(
       visualDensity: PlatformUtils.isMobile
@@ -257,7 +265,8 @@ class PosApp extends ConsumerStatefulWidget {
           : VisualDensity.standard,
       textTheme: textTheme.apply(
         fontSizeFactor: PlatformUtils.isMobile ? 0.85 : 1.0,
-        fontFamily: 'NotoSansArabic',
+        fontFamily: fontFamily,
+        fontFamilyFallback: fontFallback,
         bodyColor: MadarColors.lightTextPrimary,
         displayColor: MadarColors.lightTextPrimary,
       ),
@@ -265,11 +274,13 @@ class PosApp extends ConsumerStatefulWidget {
   }
 
   /// Build dark theme with compact density and scaled text on mobile platforms.
-  static ThemeData getDarkTheme() {
-    final base = AppTheme.getDarkTheme();
+  static ThemeData getDarkTheme({Locale locale = const Locale('ar')}) {
+    final base = AppTheme.getDarkTheme(locale: locale);
     final textTheme = PlatformUtils.isMobile
         ? Typography.material2021().englishLike.merge(base.textTheme)
         : base.textTheme;
+    final fontFamily = AppTheme.fontFamilyFor(locale);
+    final fontFallback = AppTheme.fontFamilyFallbackFor(locale);
 
     return base.copyWith(
       visualDensity: PlatformUtils.isMobile
@@ -277,7 +288,8 @@ class PosApp extends ConsumerStatefulWidget {
           : VisualDensity.standard,
       textTheme: textTheme.apply(
         fontSizeFactor: PlatformUtils.isMobile ? 0.85 : 1.0,
-        fontFamily: 'NotoSansArabic',
+        fontFamily: fontFamily,
+        fontFamilyFallback: fontFallback,
         bodyColor: Colors.white,
         displayColor: Colors.white,
       ),
@@ -290,6 +302,7 @@ class PosApp extends ConsumerStatefulWidget {
 
 class _PosAppState extends ConsumerState<PosApp> with WidgetsBindingObserver {
   Timer? _licenseRecheckTimer;
+  StreamSubscription<OnlineLicenseResult>? _onlineLicenseSub;
 
   @override
   void initState() {
@@ -300,14 +313,24 @@ class _PosAppState extends ConsumerState<PosApp> with WidgetsBindingObserver {
         const Duration(seconds: 5),
         (_) => _onLicenseTimerTick(),
       );
+      _onlineLicenseSub = OnlineLicenseService().onLicenseStateChanged.listen(
+        _onOnlineLicenseStateChanged,
+      );
     }
   }
 
   @override
   void dispose() {
     _licenseRecheckTimer?.cancel();
+    _onlineLicenseSub?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  void _onOnlineLicenseStateChanged(OnlineLicenseResult result) {
+    if (!mounted) return;
+    ref.invalidate(currentLicenseProvider);
+    ref.invalidate(licenseStateProvider);
   }
 
   @override
@@ -339,6 +362,7 @@ class _PosAppState extends ConsumerState<PosApp> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final licenseState = ref.watch(licenseStateProvider);
     final themeMode = ref.watch(themeModeProvider);
+    final locale = ref.watch(localeProvider);
 
     final isLicenseValid = licenseState.when(
       data: (valid) => valid,
@@ -355,12 +379,12 @@ class _PosAppState extends ConsumerState<PosApp> with WidgetsBindingObserver {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      theme: PosApp.getLightTheme(),
-      darkTheme: PosApp.getDarkTheme(),
+      theme: PosApp.getLightTheme(locale: locale),
+      darkTheme: PosApp.getDarkTheme(locale: locale),
       themeMode: themeMode,
       themeAnimationDuration: Duration.zero,
       supportedLocales: const [Locale('ar'), Locale('en')],
-      locale: const Locale('ar'),
+      locale: locale,
       routerConfig: isLicenseValid
           ? ref.watch(routerProvider)
           : _createActivationRouter(),

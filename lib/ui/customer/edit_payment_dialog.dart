@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'dart:ui' as ui;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:pos_offline_desktop/core/database/app_database.dart';
@@ -153,9 +152,7 @@ class _EditPaymentDialogState extends ConsumerState<EditPaymentDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: ui.TextDirection.rtl,
-      child: AlertDialog(
+    return AlertDialog(
         title: Text(_isInvoiceLinked ? 'تعديل دفعة فاتورة' : 'تعديل دفعة'),
         content: SizedBox(
           width: 420,
@@ -277,7 +274,6 @@ class _EditPaymentDialogState extends ConsumerState<EditPaymentDialog> {
                 : const Text('حفظ'),
           ),
         ],
-      ),
     );
   }
 }

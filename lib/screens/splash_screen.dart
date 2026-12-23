@@ -143,6 +143,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     if (currentLicense != null &&
         currentLicense.deviceFingerprint != 'free' &&
         currentLicense.type != LicenseType.free &&
+        currentLicense.licenseMode != 'offline_file' &&
         !currentLicense.licenseKey.startsWith('TRIAL_')) {
       unawaited(_runCheckinInBackground(currentLicense.licenseKey));
     }
@@ -190,9 +191,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (_) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
+      builder: (_) => AlertDialog(
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
           ),
@@ -233,16 +232,13 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
             ),
           ],
         ),
-      ),
     );
   }
 
   void _showWarningDialog(int warningCount) {
     showDialog(
       context: context,
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
+      builder: (ctx) => AlertDialog(
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
           ),
@@ -309,7 +305,6 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
             ),
           ],
         ),
-      ),
     );
   }
 
@@ -644,7 +639,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
             child: AnimatedBuilder(
               animation: _progressController,
               builder: (_, _) => FractionallySizedBox(
-                alignment: Alignment.centerRight,
+                alignment: AlignmentDirectional.centerStart,
                 widthFactor: _progress,
                 child: Container(
                   decoration: BoxDecoration(

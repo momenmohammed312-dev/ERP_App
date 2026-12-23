@@ -2326,7 +2326,7 @@ class _MoDetailScreenState extends State<MoDetailScreen> {
                             ),
                             if (short)
                               const Padding(
-                                padding: EdgeInsets.only(left: 6),
+                                padding: EdgeInsetsDirectional.only(end: 6),
                                 child: Icon(
                                   Icons.warning,
                                   size: 14,

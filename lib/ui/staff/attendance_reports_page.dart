@@ -477,9 +477,7 @@ class _AttendanceReportsPageState extends ConsumerState<AttendanceReportsPage>
 
   @override
   Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
+    return Scaffold(
         backgroundColor: context.bgCanvas,
         appBar: AppBar(
           backgroundColor: context.bgCard,
@@ -514,7 +512,6 @@ class _AttendanceReportsPageState extends ConsumerState<AttendanceReportsPage>
           controller: _tabController,
           children: [_buildGeneralTab(), _buildIndividualTab()],
         ),
-      ),
     );
   }
 
@@ -1095,9 +1092,7 @@ class _AttendanceReportsPageState extends ConsumerState<AttendanceReportsPage>
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => Directionality(
-          textDirection: TextDirection.rtl,
-          child: AlertDialog(
+        builder: (context, setDialogState) => AlertDialog(
             backgroundColor: context.bgCard,
             title: Text(
               'اختيار أعمدة التصدير (PDF / Excel)',
@@ -1155,7 +1150,6 @@ class _AttendanceReportsPageState extends ConsumerState<AttendanceReportsPage>
               ),
             ],
           ),
-        ),
       ),
     );
   }
@@ -1516,9 +1510,7 @@ class _LocalHrApiSettingsDialogState
     final boundPort = runningServer?.boundPort;
     final lanActive = runningServer?.allowLanAccess ?? _allowLan;
     final host = lanActive ? '0.0.0.0' : '127.0.0.1';
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: AlertDialog(
+    return AlertDialog(
         backgroundColor: context.bgCard,
         title: Text(
           'إعدادات الـ API المحلي',
@@ -1547,7 +1539,7 @@ class _LocalHrApiSettingsDialogState
                     running
                         ? 'يعمل على http://$host:${boundPort ?? _portController.text}'
                         : 'متوقف',
-                    textDirection: running ? TextDirection.ltr : TextDirection.rtl,
+                    textDirection: running ? TextDirection.ltr : null,
                     style: TextStyle(
                       color: running ? MadarColors.success : context.textSecondary,
                       fontSize: 12,
@@ -1647,7 +1639,7 @@ class _LocalHrApiSettingsDialogState
                   ],
                 ),
                 Align(
-                  alignment: Alignment.centerLeft,
+                  alignment: AlignmentDirectional.centerEnd,
                   child: TextButton.icon(
                     onPressed: _busy ? null : _regenerateKey,
                     icon: const Icon(Icons.autorenew),
@@ -1667,9 +1659,7 @@ class _LocalHrApiSettingsDialogState
                   _snapshotDir ?? 'لم يتم اختيار مجلد',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  textDirection: _snapshotDir == null
-                      ? TextDirection.rtl
-                      : TextDirection.ltr,
+                  textDirection: _snapshotDir == null ? null : TextDirection.ltr,
                   style: TextStyle(color: context.textSecondary, fontSize: 12),
                 ),
                 const SizedBox(height: 8),
@@ -1727,7 +1717,6 @@ class _LocalHrApiSettingsDialogState
             child: Text('إغلاق', style: TextStyle(color: context.primaryColor)),
           ),
         ],
-      ),
     );
   }
 }

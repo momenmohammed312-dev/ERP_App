@@ -941,7 +941,7 @@ class _KpiCard extends StatelessWidget {
                 const Gap(2),
                 FittedBox(
                   fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
+                  alignment: AlignmentDirectional.centerEnd,
                   child: Text(
                     '${value.toStringAsFixed(2)} ج.م',
                     style: TextStyle(

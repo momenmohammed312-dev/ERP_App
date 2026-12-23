@@ -1,5 +1,4 @@
 import 'dart:developer' as developer;
-import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
@@ -987,9 +986,7 @@ class _InvoiceExpansionTileState extends State<_InvoiceExpansionTile> {
       context: modalContext,
       builder: (dialogCtx) {
         final isNarrowModal = MediaQuery.of(dialogCtx).size.width < 600;
-        return Directionality(
-          textDirection: ui.TextDirection.rtl,
-          child: Dialog(
+        return Dialog(
             backgroundColor: const Color(0xFF1E222B),
             insetPadding: EdgeInsets.symmetric(
               horizontal: isNarrowModal ? 12 : 40,
@@ -1038,7 +1035,7 @@ class _InvoiceExpansionTileState extends State<_InvoiceExpansionTile> {
                                 children: [
                                   FittedBox(
                                     fit: BoxFit.scaleDown,
-                                    alignment: Alignment.centerRight,
+                                    alignment: AlignmentDirectional.centerStart,
                                     child: Text(
                                       'تفاصيل الفاتورة #$formattedNumber',
                                       style: const TextStyle(
@@ -1248,8 +1245,7 @@ class _InvoiceExpansionTileState extends State<_InvoiceExpansionTile> {
               ],
             ),
           ),
-        ),
-      );
+        );
     },
   );
   }

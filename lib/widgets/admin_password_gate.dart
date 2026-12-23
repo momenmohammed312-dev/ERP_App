@@ -5,9 +5,7 @@ Future<bool> showAdminPasswordGate(BuildContext context, AppDatabase db) async {
   final controller = TextEditingController();
   final result = await showDialog<bool>(
     context: context,
-    builder: (ctx) => Directionality(
-      textDirection: TextDirection.rtl,
-      child: AlertDialog(
+    builder: (ctx) => AlertDialog(
         title: const Row(children: [
           Icon(Icons.admin_panel_settings, color: Colors.orange),
           SizedBox(width: 8),
@@ -40,7 +38,6 @@ Future<bool> showAdminPasswordGate(BuildContext context, AppDatabase db) async {
           ),
         ],
       ),
-    ),
   );
   return result ?? false;
 }

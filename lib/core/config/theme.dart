@@ -3,8 +3,19 @@ import '../theme/madar_colors.dart';
 
 class AppTheme {
   static const String arabicFontFamily = 'NotoSansArabic';
+  static const String latinFontFamily = 'Roboto';
 
-  static ThemeData getLightTheme() {
+  static String fontFamilyFor(Locale locale) =>
+      locale.languageCode == 'en' ? latinFontFamily : arabicFontFamily;
+
+  static List<String> fontFamilyFallbackFor(Locale locale) =>
+      locale.languageCode == 'en'
+          ? const [arabicFontFamily, 'DejaVuSans']
+          : const [latinFontFamily, 'DejaVuSans'];
+
+  static ThemeData getLightTheme({Locale locale = const Locale('ar')}) {
+    final fontFamily = fontFamilyFor(locale);
+    final fontFallback = fontFamilyFallbackFor(locale);
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.light,
@@ -27,8 +38,9 @@ class AppTheme {
         error: Color(0xFFEF4444),
         onError: Colors.white,
       ),
-      fontFamily: arabicFontFamily,
-      appBarTheme: getAppBarTheme(isDark: false),
+      fontFamily: fontFamily,
+      fontFamilyFallback: fontFallback,
+      appBarTheme: getAppBarTheme(isDark: false, locale: locale),
       scaffoldBackgroundColor: MadarColors.lightBgApp, // #F2F7FC
       cardTheme: const CardThemeData(
         color: MadarColors.lightBgCard,
@@ -38,7 +50,7 @@ class AppTheme {
           side: BorderSide(color: MadarColors.lightBorder, width: 1.2),
         ),
       ),
-      elevatedButtonTheme: getElevatedButtonTheme(isDark: false),
+      elevatedButtonTheme: getElevatedButtonTheme(isDark: false, locale: locale),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: MadarColors.lightPrimary,
@@ -46,10 +58,11 @@ class AppTheme {
           side: const BorderSide(color: MadarColors.lightPrimary, width: 1.5),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-          textStyle: const TextStyle(
+          textStyle: TextStyle(
             fontWeight: FontWeight.w600,
             fontSize: 14,
-            fontFamily: arabicFontFamily,
+            fontFamily: fontFamily,
+            fontFamilyFallback: fontFallback,
           ),
         ),
       ),
@@ -59,10 +72,11 @@ class AppTheme {
           foregroundColor: MadarColors.lightPrimary,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-          textStyle: const TextStyle(
+          textStyle: TextStyle(
             fontWeight: FontWeight.w600,
             fontSize: 14,
-            fontFamily: arabicFontFamily,
+            fontFamily: fontFamily,
+            fontFamilyFallback: fontFallback,
           ),
         ),
       ),
@@ -88,14 +102,16 @@ class AppTheme {
       dataTableTheme: DataTableThemeData(
         headingRowColor: WidgetStateProperty.all(MadarColors.lightBgSurface),
         dataRowColor: WidgetStateProperty.all(Colors.white),
-        headingTextStyle: const TextStyle(
+        headingTextStyle: TextStyle(
           color: MadarColors.lightTextPrimary,
           fontWeight: FontWeight.bold,
-          fontFamily: arabicFontFamily,
+          fontFamily: fontFamily,
+          fontFamilyFallback: fontFallback,
         ),
-        dataTextStyle: const TextStyle(
+        dataTextStyle: TextStyle(
           color: MadarColors.lightTextPrimary,
-          fontFamily: arabicFontFamily,
+          fontFamily: fontFamily,
+          fontFamilyFallback: fontFallback,
         ),
       ),
       dividerTheme: const DividerThemeData(
@@ -113,18 +129,21 @@ class AppTheme {
         headerBackgroundColor: MadarColors.lightPrimary,
         headerForegroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
-        weekdayStyle: const TextStyle(
+        weekdayStyle: TextStyle(
           color: MadarColors.lightTextSecondary,
           fontWeight: FontWeight.w600,
-          fontFamily: arabicFontFamily,
+          fontFamily: fontFamily,
+          fontFamilyFallback: fontFallback,
         ),
-        dayStyle: const TextStyle(
+        dayStyle: TextStyle(
           color: MadarColors.lightTextPrimary,
-          fontFamily: arabicFontFamily,
+          fontFamily: fontFamily,
+          fontFamilyFallback: fontFallback,
         ),
-        yearStyle: const TextStyle(
+        yearStyle: TextStyle(
           color: MadarColors.lightTextPrimary,
-          fontFamily: arabicFontFamily,
+          fontFamily: fontFamily,
+          fontFamilyFallback: fontFallback,
         ),
         dayBackgroundColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
@@ -177,7 +196,9 @@ class AppTheme {
     );
   }
 
-  static ThemeData getDarkTheme() {
+  static ThemeData getDarkTheme({Locale locale = const Locale('ar')}) {
+    final fontFamily = fontFamilyFor(locale);
+    final fontFallback = fontFamilyFallbackFor(locale);
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.dark,
@@ -191,15 +212,16 @@ class AppTheme {
         surfaceTint: Color(0xFF30363D),
         surfaceContainerHighest: Color(0xFF161B22),
       ),
-      fontFamily: arabicFontFamily,
-      appBarTheme: getAppBarTheme(isDark: true),
+      fontFamily: fontFamily,
+      fontFamilyFallback: fontFallback,
+      appBarTheme: getAppBarTheme(isDark: true, locale: locale),
       scaffoldBackgroundColor: const Color(0xFF0D1117),
       bottomNavigationBarTheme: const BottomNavigationBarThemeData(
         backgroundColor: Color(0xFF161B22),
         selectedItemColor: Colors.white,
         unselectedItemColor: Color(0xFF8B949E),
       ),
-      elevatedButtonTheme: getElevatedButtonTheme(isDark: true),
+      elevatedButtonTheme: getElevatedButtonTheme(isDark: true, locale: locale),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: Colors.white,
@@ -207,10 +229,11 @@ class AppTheme {
           side: const BorderSide(color: Color(0xFF30363D), width: 1.5),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-          textStyle: const TextStyle(
+          textStyle: TextStyle(
             fontWeight: FontWeight.w600,
             fontSize: 14,
-            fontFamily: arabicFontFamily,
+            fontFamily: fontFamily,
+            fontFamilyFallback: fontFallback,
           ),
         ),
       ),
@@ -220,10 +243,11 @@ class AppTheme {
           foregroundColor: Colors.white,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-          textStyle: const TextStyle(
+          textStyle: TextStyle(
             fontWeight: FontWeight.w600,
             fontSize: 14,
-            fontFamily: arabicFontFamily,
+            fontFamily: fontFamily,
+            fontFamilyFallback: fontFallback,
           ),
         ),
       ),
@@ -257,14 +281,16 @@ class AppTheme {
       dataTableTheme: DataTableThemeData(
         headingRowColor: WidgetStateProperty.all(const Color(0xFF21262D)),
         dataRowColor: WidgetStateProperty.all(const Color(0xFF161B22)),
-        headingTextStyle: const TextStyle(
-          color: Color(0xFFE6EDF3),
+        headingTextStyle: TextStyle(
+          color: const Color(0xFFE6EDF3),
           fontWeight: FontWeight.bold,
-          fontFamily: arabicFontFamily,
+          fontFamily: fontFamily,
+          fontFamilyFallback: fontFallback,
         ),
-        dataTextStyle: const TextStyle(
-          color: Color(0xFFE6EDF3),
-          fontFamily: arabicFontFamily,
+        dataTextStyle: TextStyle(
+          color: const Color(0xFFE6EDF3),
+          fontFamily: fontFamily,
+          fontFamilyFallback: fontFallback,
         ),
       ),
       datePickerTheme: DatePickerThemeData(
@@ -272,18 +298,21 @@ class AppTheme {
         headerBackgroundColor: const Color(0xFF0D1117),
         headerForegroundColor: const Color(0xFFE6EDF3),
         surfaceTintColor: Colors.transparent,
-        weekdayStyle: const TextStyle(
-          color: Color(0xFF8B949E),
+        weekdayStyle: TextStyle(
+          color: const Color(0xFF8B949E),
           fontWeight: FontWeight.w600,
-          fontFamily: arabicFontFamily,
+          fontFamily: fontFamily,
+          fontFamilyFallback: fontFallback,
         ),
-        dayStyle: const TextStyle(
-          color: Color(0xFFE6EDF3),
-          fontFamily: arabicFontFamily,
+        dayStyle: TextStyle(
+          color: const Color(0xFFE6EDF3),
+          fontFamily: fontFamily,
+          fontFamilyFallback: fontFallback,
         ),
-        yearStyle: const TextStyle(
-          color: Color(0xFFE6EDF3),
-          fontFamily: arabicFontFamily,
+        yearStyle: TextStyle(
+          color: const Color(0xFFE6EDF3),
+          fontFamily: fontFamily,
+          fontFamilyFallback: fontFallback,
         ),
         dayBackgroundColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
@@ -335,7 +364,10 @@ class AppTheme {
 
   static ElevatedButtonThemeData getElevatedButtonTheme({
     required bool isDark,
+    Locale locale = const Locale('ar'),
   }) {
+    final fontFamily = fontFamilyFor(locale);
+    final fontFallback = fontFamilyFallbackFor(locale);
     return ElevatedButtonThemeData(
       style: ElevatedButton.styleFrom(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
@@ -346,14 +378,20 @@ class AppTheme {
           color: isDark ? Colors.black : Colors.white,
           fontWeight: FontWeight.w700,
           fontSize: 15,
-          fontFamily: arabicFontFamily,
+          fontFamily: fontFamily,
+          fontFamilyFallback: fontFallback,
         ),
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
       ),
     );
   }
 
-  static AppBarTheme getAppBarTheme({required bool isDark}) {
+  static AppBarTheme getAppBarTheme({
+    required bool isDark,
+    Locale locale = const Locale('ar'),
+  }) {
+    final fontFamily = fontFamilyFor(locale);
+    final fontFallback = fontFamilyFallbackFor(locale);
     return AppBarTheme(
       backgroundColor: isDark
           ? const Color(0xFF161B22)
@@ -367,7 +405,8 @@ class AppTheme {
         fontWeight: FontWeight.w700,
         fontSize: 20,
         color: isDark ? const Color(0xFFE6EDF3) : MadarColors.lightTextPrimary,
-        fontFamily: arabicFontFamily,
+        fontFamily: fontFamily,
+        fontFamilyFallback: fontFallback,
       ),
     );
   }

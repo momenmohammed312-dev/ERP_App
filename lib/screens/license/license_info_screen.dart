@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../services/license_entitlement.dart';
 import '../../services/license_manager.dart';
+import '../../services/online_license_service.dart';
 import 'activation_screen.dart';
 
 class LicenseInfoScreen extends StatefulWidget {
@@ -13,6 +15,7 @@ class LicenseInfoScreen extends StatefulWidget {
 class _LicenseInfoScreenState extends State<LicenseInfoScreen> {
   License? _license;
   bool _isLoading = true;
+  bool _isSyncing = false;
 
   @override
   void initState() {
@@ -24,10 +27,41 @@ class _LicenseInfoScreenState extends State<LicenseInfoScreen> {
     final licenseManager = LicenseManager();
     final license = await licenseManager.getCurrentLicense();
 
+    if (!mounted) return;
     setState(() {
       _license = license;
       _isLoading = false;
     });
+  }
+
+  Future<void> _refreshFromCloud() async {
+    final lic = _license;
+    if (lic == null || _isSyncing) return;
+    setState(() => _isSyncing = true);
+    try {
+      final result = await OnlineLicenseService().forceRefreshLicense(
+        lic.licenseKey,
+      );
+      if (!mounted) return;
+      await _loadLicenseInfo();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            result.message,
+            style: const TextStyle(fontFamily: 'NotoSansArabic'),
+          ),
+          backgroundColor: result.isAllowed
+              ? Colors.green.shade700
+              : result.status == OnlineLicenseStatus.offline
+                  ? Colors.orange.shade800
+                  : Colors.red.shade700,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isSyncing = false);
+    }
   }
 
   Color _getStatusColor() {
@@ -375,6 +409,34 @@ class _LicenseInfoScreenState extends State<LicenseInfoScreen> {
               ),
             ),
 
+          if (_license!.type != LicenseType.free &&
+              _license!.type != LicenseType.trial) ...[
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              height: 46,
+              child: OutlinedButton.icon(
+                onPressed: _isSyncing ? null : _refreshFromCloud,
+                icon: _isSyncing
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.cloud_sync_rounded),
+                label: Text(
+                  _isSyncing
+                      ? 'جاري تحديث الترخيص...'
+                      : 'تحديث الترخيص من السحابة',
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ),
+          ],
+
           if (_license!.isExpired || _license!.type == LicenseType.trial) ...[
             const SizedBox(height: 16),
             SizedBox(
@@ -457,20 +519,6 @@ class _LicenseInfoScreenState extends State<LicenseInfoScreen> {
     );
   }
 
-  String _getFeatureDisplayName(String feature) {
-    final featureNames = {
-      'pos': 'نقاط البيع',
-      'inventory': 'إدارة المخزون',
-      'customers': 'إدارة العملاء',
-      'suppliers': 'إدارة الموردين',
-      'reports': 'التقارير',
-      'accounting': 'المحاسبة',
-      'users': 'إدارة المستخدمين',
-      'backup': 'النسخ الاحتياطي',
-      'export': 'تصدير البيانات',
-      'admin': 'صلاحيات المدير',
-    };
-
-    return featureNames[feature] ?? feature;
-  }
+  String _getFeatureDisplayName(String feature) =>
+      LicenseEntitlement.arabicName(feature);
 }

@@ -674,4 +674,87 @@ void main() {
       expect(employeePayroll.json['data']['payrollReport']['totals']['netSalary'], 5275.0);
     });
   });
+
+  test('rewards & penalties reports aggregate active records, exclude cancelled, update timeline & export CSV/Excel/PDF', () async {
+    await attendanceService.createRewardFromApi(
+      staffId: 'ST-101',
+      title: 'مكافأة إنتاج ممتاز',
+      amount: 350.0,
+      effectiveDate: DateTime(2026, 3, 12),
+      category: 'bonus',
+      type: 'reward',
+      notes: 'تحقيق الهدف الأسبوعي',
+      issuedBy: 'manager',
+    );
+    final cancelledReward = await attendanceService.createRewardFromApi(
+      staffId: 'ST-101',
+      title: 'مكافأة ملغاة',
+      amount: 999.0,
+      effectiveDate: DateTime(2026, 3, 14),
+      category: 'bonus',
+      type: 'reward',
+      issuedBy: 'manager',
+    );
+    await attendanceService.deleteRewardFromApi(cancelledReward!['id'] as int);
+
+    await attendanceService.createRewardFromApi(
+      staffId: 'ST-102',
+      title: 'تلف قطعة أثناء التشغيل',
+      amount: 180.0,
+      effectiveDate: DateTime(2026, 3, 15),
+      category: 'damage',
+      type: 'penalty',
+      notes: 'خصم إتلاف',
+      issuedBy: 'supervisor',
+    );
+
+    final rewardsBundle = await service.generateReport(
+      type: StaffReportType.rewards,
+      filter: StaffReportFilter(from: from, to: to),
+      access: const StaffReportAccess(canViewSalaries: true),
+      includeEntries: true,
+    );
+    expect(rewardsBundle.rewardsReport, isNotNull);
+    expect(rewardsBundle.rewardsReport!.totals.entriesCount, 1);
+    expect(rewardsBundle.rewardsReport!.totals.employeesCount, 1);
+    expect(rewardsBundle.rewardsReport!.totals.totalAmount, 350.0);
+    expect(rewardsBundle.rewardsReport!.entries.single.issuedBy, 'manager');
+    expect(rewardsBundle.rewardsReport!.entries.single.categoryLabel, 'مكافأة / إضافي');
+
+    final rewardsDataset = StaffReportExportBuilder.buildDataset(rewardsBundle);
+    expect(rewardsDataset.title, 'تقرير المكافآت والإضافي');
+    expect(rewardsDataset.dossierSections.single.rows.length, 1);
+    expect(StaffReportExportBuilder.buildCsvString(rewardsDataset), contains('مكافأة إنتاج ممتاز'));
+    final excel = xl.Excel.decodeBytes(StaffReportExportBuilder.buildExcelBytes(rewardsDataset));
+    expect(excel.sheets.keys, contains('تفاصيل المكافآت والإضافي'));
+    final pdfBytes = await StaffReportExportBuilder.buildPdfBytes(rewardsDataset);
+    expect(pdfBytes.length, greaterThan(400));
+
+    final penaltiesBundle = await service.generateReport(
+      type: StaffReportType.penalties,
+      filter: StaffReportFilter(from: from, to: to),
+      access: const StaffReportAccess(canViewSalaries: true),
+      includeEntries: true,
+    );
+    expect(penaltiesBundle.penaltiesReport, isNotNull);
+    expect(penaltiesBundle.penaltiesReport!.totals.entriesCount, 1);
+    expect(penaltiesBundle.penaltiesReport!.totals.totalAmount, 180.0);
+    expect(penaltiesBundle.penaltiesReport!.entries.single.categoryLabel, 'تلف / كسر');
+
+    final dossierBundle = await service.generateReport(
+      type: StaffReportType.comprehensive,
+      filter: StaffReportFilter(
+        from: from,
+        to: to,
+        scope: StaffReportScope.singleEmployee,
+        staffId: 'ST-101',
+      ),
+      access: const StaffReportAccess(canViewSalaries: true),
+      includeEntries: true,
+    );
+    final dossier = dossierBundle.employeeDossier!;
+    expect(dossier.rewards!.totals.totalAmount, 350.0);
+    expect(dossier.timeline.any((e) => e.category == 'reward' && e.title == 'مكافأة إنتاج ممتاز'), isTrue);
+    expect(dossier.timeline.any((e) => e.title == 'مكافأة ملغاة'), isFalse);
+  });
 }

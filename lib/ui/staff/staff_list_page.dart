@@ -15,6 +15,7 @@ import 'staff_form_page.dart';
 import 'staff_details_page.dart';
 import 'attendance_page.dart';
 import 'biometric_enrollment_page.dart';
+import 'widgets/reward_penalty_dialog.dart';
 
 class StaffListPage extends ConsumerStatefulWidget {
   const StaffListPage({super.key});
@@ -804,6 +805,46 @@ class _StaffListPageState extends ConsumerState<StaffListPage> {
               child: Row(
                 children: [
                   Icon(Icons.schedule, color: Colors.green),
+            PopupMenuItem(
+              value: 'advances',
+              child: Row(
+                children: [
+                  const Icon(Icons.payments_outlined, color: Colors.amber),
+                  const SizedBox(width: 8),
+                  Text('السلف', style: TextStyle(color: textColor)),
+                ],
+              ),
+            ),
+            PopupMenuItem(
+              value: 'rewards_penalties',
+              child: Row(
+                children: [
+                  const Icon(Icons.card_giftcard_outlined, color: Colors.purpleAccent),
+                  const SizedBox(width: 8),
+                  Text('المكافآت والخصومات', style: TextStyle(color: textColor)),
+                ],
+              ),
+            ),
+            PopupMenuItem(
+              value: 'add_reward',
+              child: Row(
+                children: [
+                  const Icon(Icons.add_circle_outline, color: Colors.green),
+                  const SizedBox(width: 8),
+                  Text('إضافة مكافأة / إضافي', style: TextStyle(color: textColor)),
+                ],
+              ),
+            ),
+            PopupMenuItem(
+              value: 'add_penalty',
+              child: Row(
+                children: [
+                  const Icon(Icons.remove_circle_outline, color: Colors.redAccent),
+                  const SizedBox(width: 8),
+                  Text('إضافة خصم / جزاء', style: TextStyle(color: textColor)),
+                ],
+              ),
+            ),
                   const SizedBox(width: 8),
                   Text('سجل الحضور', style: TextStyle(color: textColor)),
                 ],
@@ -870,6 +911,28 @@ class _StaffListPageState extends ConsumerState<StaffListPage> {
       case 'attendance':
         _viewAttendance(staff);
         break;
+      case 'advances':
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => StaffDetailsPage(staff: staff, initialTabIndex: 3),
+          ),
+        );
+        break;
+      case 'rewards_penalties':
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => StaffDetailsPage(staff: staff, initialTabIndex: 4),
+          ),
+        );
+        break;
+      case 'add_reward':
+        await _openQuickRewardPenalty(staff, 'reward');
+        break;
+      case 'add_penalty':
+        await _openQuickRewardPenalty(staff, 'penalty');
+        break;
       case 'terminate':
         _terminateStaff(staff);
         break;
@@ -879,6 +942,31 @@ class _StaffListPageState extends ConsumerState<StaffListPage> {
       case 'delete':
         _deleteStaff(staff);
         break;
+    }
+  }
+
+  Future<void> _openQuickRewardPenalty(Staff staff, String initialType) async {
+    final db = ref.read(appDatabaseProvider);
+    final user = ref.read(authProvider);
+    final saved = await RewardPenaltyDialog.show(
+      context,
+      db: db,
+      staffList: _staffList.isNotEmpty ? _staffList : [staff],
+      initialStaff: staff,
+      initialType: initialType,
+      issuedBy: user?.username ?? 'ui',
+    );
+    if (saved && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            initialType == 'penalty'
+                ? 'تم تسجيل الخصم / الجزاء بنجاح'
+                : 'تم تسجيل المكافأة / الإضافي بنجاح',
+          ),
+          backgroundColor: Colors.green,
+        ),
+      );
     }
   }
 

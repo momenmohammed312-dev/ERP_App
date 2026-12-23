@@ -14,6 +14,7 @@ import 'attendance_settings_page.dart';
 import 'batch_payroll_slips_page.dart';
 import 'attendance_reports_page.dart';
 import 'staff_reports_center_page.dart';
+import '../../services/staff/staff_reports_center_service.dart';
 
 class EmployeeDashboardPage extends ConsumerStatefulWidget {
   const EmployeeDashboardPage({super.key});
@@ -657,6 +658,42 @@ class _EmployeeDashboardPageState
                   ),
                 ),
               ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _buildActionBtn(
+                  'تقرير السلف',
+                  Icons.payments_outlined,
+                  const Color(0xFFF59E0B),
+                  () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const StaffReportsCenterPage(
+                        initialReportType: StaffReportType.advances,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _buildActionBtn(
+                  'تقرير المكافآت والخصومات',
+                  Icons.card_giftcard_outlined,
+                  const Color(0xFFEC4899),
+                  () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const StaffReportsCenterPage(
+                        initialReportType: StaffReportType.rewards,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
             ],
           ),
         ],

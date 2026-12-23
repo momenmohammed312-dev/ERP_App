@@ -772,7 +772,7 @@ class _BomFormDialogState extends State<BomFormDialog> {
                                       if (lineCost != null) ...[
                                         const Gap(4),
                                         Align(
-                                          alignment: Alignment.centerLeft,
+                                          alignment: AlignmentDirectional.centerEnd,
                                           child: Text(
                                             'تكلفة السطر: ${lineCost.toStringAsFixed(2)} ج.م',
                                             style: TextStyle(

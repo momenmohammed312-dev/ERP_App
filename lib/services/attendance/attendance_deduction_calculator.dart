@@ -233,7 +233,11 @@ class AttendanceDeductionRules {
   /// Single source of truth for BOTH the summary card and its detail dialog —
   /// the card and the dialog must never disagree about what counts as a
   /// permission.
-  static bool isPermissionRecord(Attendance r, {required int workEndMinutes}) {
+  static bool isPermissionRecord(
+    Attendance r, {
+    required int workEndMinutes,
+    int? workStartMinutes,
+  }) {
     // v72 restored column: authoritative marker written by the current build.
     if (r.excused) return true;
     if (r.status == 'excused' || r.status == 'excused_late') return true;
@@ -246,6 +250,25 @@ class AttendanceDeductionRules {
     if (r.permissionHours > 0 || r.excusedHours > 0) return true;
     if (customHoursFromNotes(r.notes) > 0) return true;
     if (parsePermissionWindowFromNotes(r.notes) != null) return true;
+    final isOvernight = workStartMinutes != null &&
+        AttendanceShiftBounds.isOvernightSchedule(
+          workStartMinutes: workStartMinutes,
+          workEndMinutes: workEndMinutes,
+        );
+    if (isOvernight) {
+      if (r.checkOutTime == null) return false;
+      final coNorm = AttendanceShiftBounds.overnightCheckOutMinutes(
+        checkOut: r.checkOutTime!,
+        checkIn: r.checkInTime,
+        workStartMinutes: workStartMinutes,
+        workEndMinutes: workEndMinutes,
+      );
+      final shiftEndNorm = workEndMinutes + 1440;
+      return coNorm < shiftEndNorm &&
+          (r.status == 'present' ||
+              r.status == 'late' ||
+              r.status == 'early_leave');
+    }
     // An off-schedule day that ran through the night is NOT an early leave. She
     // finished after the scheduled end, so `workEnd - checkOut` below would
     // charge her for the hours she ADDED.
@@ -265,11 +288,18 @@ class AttendanceDeductionRules {
   static int permissionMinutesOf(
     Attendance r, {
     required int workEndMinutes,
+    int? workStartMinutes,
     bool restBreakEnabled = false,
     int restBreakStartMinutes = 13 * 60,
     int restBreakEndMinutes = 14 * 60,
   }) {
-    if (!isPermissionRecord(r, workEndMinutes: workEndMinutes)) return 0;
+    if (!isPermissionRecord(
+      r,
+      workEndMinutes: workEndMinutes,
+      workStartMinutes: workStartMinutes,
+    )) {
+      return 0;
+    }
     if (r.status == 'leave' && r.excusedHours <= 0 && r.permissionHours <= 0) {
       return 0; // إجازة معتمدة = ليست خصماً
     }
@@ -314,33 +344,77 @@ class AttendanceDeductionRules {
     }
 
     // 3. Early departure from checkOutTime
-    final co = _minutesOf(r.checkOutTime);
-    if (co >= 0 && !isOffScheduleMidnightCrossing(r)) {
-      if (co < workEndMinutes) {
-        int earlyLeaveGross = workEndMinutes - co;
-        int earlyLeaveStart = co;
-        if (window != null && window.$2 >= workEndMinutes) {
-          // Window already covered until shift end
-          earlyLeaveGross = 0;
-        } else if (window != null && window.$2 > co) {
-          // Window overlapped with early departure; count only unhandled tail
-          earlyLeaveStart = window.$2;
-          earlyLeaveGross = (workEndMinutes - window.$2).clamp(0, workEndMinutes);
-        }
-
-        if (earlyLeaveGross > 0) {
-          int restOverlap = 0;
-          if (restBreakEnabled) {
-            restOverlap = calculateWindowOverlap(
-              windowAStart: earlyLeaveStart,
-              windowAEnd: workEndMinutes,
-              windowBStart: restBreakStartMinutes,
-              windowBEnd: restBreakEndMinutes,
-            );
+    final isOvernight = workStartMinutes != null &&
+        AttendanceShiftBounds.isOvernightSchedule(
+          workStartMinutes: workStartMinutes,
+          workEndMinutes: workEndMinutes,
+        );
+    if (isOvernight) {
+      if (r.checkOutTime != null) {
+        final coNorm = AttendanceShiftBounds.overnightCheckOutMinutes(
+          checkOut: r.checkOutTime!,
+          checkIn: r.checkInTime,
+          workStartMinutes: workStartMinutes,
+          workEndMinutes: workEndMinutes,
+        );
+        final shiftEndNorm = workEndMinutes + 1440;
+        if (coNorm < shiftEndNorm) {
+          int earlyLeaveGross = shiftEndNorm - coNorm;
+          int earlyLeaveStart = coNorm;
+          if (window != null && window.$2 >= shiftEndNorm) {
+            earlyLeaveGross = 0;
+          } else if (window != null && window.$2 > coNorm) {
+            earlyLeaveStart = window.$2;
+            earlyLeaveGross = (shiftEndNorm - window.$2).clamp(0, shiftEndNorm);
           }
-          final net = earlyLeaveGross - restOverlap;
-          if (net > 0) {
-            totalMinutes += net;
+
+          if (earlyLeaveGross > 0) {
+            int restOverlap = 0;
+            if (restBreakEnabled) {
+              restOverlap = calculateWindowOverlap(
+                windowAStart: earlyLeaveStart,
+                windowAEnd: shiftEndNorm,
+                windowBStart: restBreakStartMinutes,
+                windowBEnd: restBreakEndMinutes,
+              );
+            }
+            final net = earlyLeaveGross - restOverlap;
+            if (net > 0) {
+              totalMinutes += net;
+            }
+          }
+        }
+      }
+    } else {
+      final co = _minutesOf(r.checkOutTime);
+      if (co >= 0 && !isOffScheduleMidnightCrossing(r)) {
+        if (co < workEndMinutes) {
+          int earlyLeaveGross = workEndMinutes - co;
+          int earlyLeaveStart = co;
+          if (window != null && window.$2 >= workEndMinutes) {
+            // Window already covered until shift end
+            earlyLeaveGross = 0;
+          } else if (window != null && window.$2 > co) {
+            // Window overlapped with early departure; count only unhandled tail
+            earlyLeaveStart = window.$2;
+            earlyLeaveGross =
+                (workEndMinutes - window.$2).clamp(0, workEndMinutes);
+          }
+
+          if (earlyLeaveGross > 0) {
+            int restOverlap = 0;
+            if (restBreakEnabled) {
+              restOverlap = calculateWindowOverlap(
+                windowAStart: earlyLeaveStart,
+                windowAEnd: workEndMinutes,
+                windowBStart: restBreakStartMinutes,
+                windowBEnd: restBreakEndMinutes,
+              );
+            }
+            final net = earlyLeaveGross - restOverlap;
+            if (net > 0) {
+              totalMinutes += net;
+            }
           }
         }
       }
@@ -374,6 +448,21 @@ class AttendanceDeductionRules {
     // string an older build happened to write.
     if (r.excused) return 0;
     if (r.status == 'excused' || r.status == 'excused_late') return 0;
+    if (r.checkInTime == null) return 0;
+    final isOvernight = AttendanceShiftBounds.isOvernightSchedule(
+      workStartMinutes: workStartMinutes,
+      workEndMinutes: workEndMinutes,
+    );
+    if (isOvernight) {
+      final ciNorm = AttendanceShiftBounds.overnightCheckInMinutes(
+        checkIn: r.checkInTime!,
+        workStartMinutes: workStartMinutes,
+        workEndMinutes: workEndMinutes,
+      );
+      final graceEnd = workStartMinutes + graceMinutes;
+      if (ciNorm <= graceEnd) return 0;
+      return ciNorm - workStartMinutes;
+    }
     final ci = _minutesOf(r.checkInTime);
     if (ci < 0) return 0;
     // Grace only decides WHETHER the row is late...
@@ -483,11 +572,13 @@ AttendanceDeductionResult computeAttendanceDeductions({
 
     if (AttendanceDeductionRules.isPermissionRecord(
       r,
+      workStartMinutes: workStartMinutes,
       workEndMinutes: workEndMinutes,
     )) {
       permissionRecords++;
       final pm = AttendanceDeductionRules.permissionMinutesOf(
         r,
+        workStartMinutes: workStartMinutes,
         workEndMinutes: workEndMinutes,
         restBreakEnabled: restBreakEnabled,
         restBreakStartMinutes: restBreakStartMinutes,

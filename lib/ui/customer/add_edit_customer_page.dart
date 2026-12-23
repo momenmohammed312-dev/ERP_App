@@ -89,9 +89,7 @@ class _AddEditCustomerPageState extends ConsumerState<AddEditCustomerPage> {
     final cardColor = theme.colorScheme.surface;
     final borderColor = theme.colorScheme.outline.withValues(alpha: 0.15);
 
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
+    return Scaffold(
         appBar: AppBar(
           title: Text(_isEditing ? 'تعديل عميل' : 'إضافة عميل جديد'),
           centerTitle: true,
@@ -434,7 +432,6 @@ class _AddEditCustomerPageState extends ConsumerState<AddEditCustomerPage> {
             ),
           ),
         ),
-      ),
     );
   }
 

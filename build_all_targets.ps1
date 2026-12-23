@@ -1,4 +1,4 @@
-# build_all_targets.ps1
+﻿# build_all_targets.ps1
 # Master build script for MADAR POS/ERP:
 # 1) Windows Release (Standard / Licensed - Requires Activation)
 # 2) Windows Release (7-Day Free Trial - Pre-activated for 7 days)
@@ -27,6 +27,19 @@ foreach ($key in @('SUPABASE_URL', 'SUPABASE_ANON_KEY', 'LICENSE_SECRET_KEY', 'L
         Write-Host "[ABORT] $key in $SecretsFile is empty or invalid." -ForegroundColor Red
         exit 1
     }
+}
+
+$licenseApiUrl = if ($secrets.PSObject.Properties['LICENSE_API_URL']) { [string]$secrets.LICENSE_API_URL } else { '' }
+$licenseApiAnonKey = if ($secrets.PSObject.Properties['LICENSE_API_ANON_KEY']) { [string]$secrets.LICENSE_API_ANON_KEY } else { '' }
+$extraLicenseArgs = @()
+if (-not [string]::IsNullOrWhiteSpace($licenseApiUrl)) {
+    $extraLicenseArgs += "--dart-define=LICENSE_API_URL=$licenseApiUrl"
+    if (-not [string]::IsNullOrWhiteSpace($licenseApiAnonKey)) {
+        $extraLicenseArgs += "--dart-define=LICENSE_API_ANON_KEY=$licenseApiAnonKey"
+    }
+    Write-Host "[MODE] Online Licensing API: ENABLED" -ForegroundColor Cyan
+} else {
+    Write-Host "[MODE] Online Licensing API: OFFLINE-ONLY (.madarlicense)" -ForegroundColor Yellow
 }
 
 # Defensive extraction for LICENSE_PUBLIC_KEY
@@ -122,7 +135,7 @@ if (-not $SkipWindows) {
         # Customer release gate: Smart Analytics & Smart Notifications are hidden
         # in EVERY artifact produced by this script (all 4 targets).
         '--dart-define=ENABLE_SMART_ANALYTICS=false'
-    )
+    ) + $extraLicenseArgs
     & flutter @winStdArgs
     if ($LASTEXITCODE -ne 0) { throw "Windows Standard build failed" }
     PostProcess-WindowsBuild -DestFolder $distWinStandard
@@ -162,7 +175,7 @@ if (-not $SkipWindows) {
         "--dart-define=SUPABASE_ANON_KEY=$($secrets.SUPABASE_ANON_KEY)",
         "--dart-define=LICENSE_SECRET_KEY=$($secrets.LICENSE_SECRET_KEY)",
         "--dart-define=LICENSE_PUBLIC_KEY=$publicKeyPem"
-    )
+    ) + $extraLicenseArgs
     & flutter @winTrialArgs
     if ($LASTEXITCODE -ne 0) { throw "Windows Trial build failed" }
     PostProcess-WindowsBuild -DestFolder $distWinTrial
@@ -206,7 +219,7 @@ if (-not $SkipAndroid) {
         "--dart-define=LICENSE_PUBLIC_KEY=$publicKeyPem",
         "--dart-define=SUPABASE_URL=$($secrets.SUPABASE_URL)",
         "--dart-define=SUPABASE_ANON_KEY=$($secrets.SUPABASE_ANON_KEY)"
-    )
+    ) + $extraLicenseArgs
     & flutter @apkStdArgs
     if ($LASTEXITCODE -ne 0) { throw "Android Standard build failed" }
     
@@ -234,7 +247,7 @@ if (-not $SkipAndroid) {
         "--dart-define=LICENSE_PUBLIC_KEY=$publicKeyPem",
         "--dart-define=SUPABASE_URL=$($secrets.SUPABASE_URL)",
         "--dart-define=SUPABASE_ANON_KEY=$($secrets.SUPABASE_ANON_KEY)"
-    )
+    ) + $extraLicenseArgs
     & flutter @apkTrialArgs
     if ($LASTEXITCODE -ne 0) { throw "Android Trial build failed" }
 

@@ -199,7 +199,7 @@ class _SalesSummaryWidgetState extends State<SalesSummaryWidget> {
           const SizedBox(height: 8),
           FittedBox(
             fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
+            alignment: AlignmentDirectional.centerEnd,
             child: Text(
               value,
               style: TextStyle(

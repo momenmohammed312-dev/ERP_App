@@ -208,7 +208,7 @@ class _AdvancesPageState extends ConsumerState<AdvancesPage> {
               if (advance.reason != null && advance.reason!.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 Align(
-                  alignment: Alignment.centerRight,
+                  alignment: AlignmentDirectional.centerStart,
                   child: Text(
                     'السبب: ${advance.reason}',
                     style: TextStyle(fontSize: 13, color: Colors.grey[600]),
@@ -218,7 +218,7 @@ class _AdvancesPageState extends ConsumerState<AdvancesPage> {
               if (advance.paymentDate != null) ...[
                 const SizedBox(height: 8),
                 Align(
-                  alignment: Alignment.centerRight,
+                  alignment: AlignmentDirectional.centerStart,
                   child: Text(
                     'تاريخ الصرف: ${DateFormat('yyyy/MM/dd').format(advance.paymentDate!)}',
                     style: const TextStyle(
@@ -568,7 +568,7 @@ class _AdvancesPageState extends ConsumerState<AdvancesPage> {
                       ),
                     ] else ...[
                       Align(
-                        alignment: Alignment.centerRight,
+                        alignment: AlignmentDirectional.centerStart,
                         child: Text(
                           'سيتم خصم السلفة في مرتب: ${_arabicMonthNames[selectedMonth - 1]} $selectedYear',
                           style: TextStyle(

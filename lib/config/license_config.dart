@@ -32,6 +32,31 @@ m1HCMTcbuIPO8gGgKdidB7vQoQe67XQ23Parpb/7jEWgq26rMQiH4d4WUUTmjUvQ
   static String get publicKey =>
       publicKeyOverride ?? normalizePem(_publicKeyRaw);
 
+  /// Online licensing API URL (`--dart-define=LICENSE_API_URL=...`).
+  static const String _licenseApiUrlRaw = String.fromEnvironment(
+    'LICENSE_API_URL',
+    defaultValue: '',
+  );
+
+  /// Optional publishable/anon key for Supabase Edge Function gateways
+  /// (`--dart-define=LICENSE_API_ANON_KEY=...`). Safe to embed in clients.
+  static const String _licenseApiAnonKeyRaw = String.fromEnvironment(
+    'LICENSE_API_ANON_KEY',
+    defaultValue: '',
+  );
+
+  @visibleForTesting
+  static String? licenseApiUrlOverride;
+
+  @visibleForTesting
+  static String? licenseApiAnonKeyOverride;
+
+  static String get licenseApiUrl =>
+      licenseApiUrlOverride ?? _licenseApiUrlRaw;
+
+  static String get licenseApiAnonKey =>
+      licenseApiAnonKeyOverride ?? _licenseApiAnonKeyRaw;
+
   /// Converts literal \n sequences (as passed through --dart-define) to real newlines.
   static String normalizePem(String raw) => raw.replaceAll(r'\n', '\n');
 
@@ -169,7 +194,7 @@ m1HCMTcbuIPO8gGgKdidB7vQoQe67XQ23Parpb/7jEWgq26rMQiH4d4WUUTmjUvQ
     'standard': {
       'name': 'Standard',
       'name_arabic': 'قياسي',
-      'max_users': 1,
+      'max_users': 3,
       'features': [
         'cash_sales',
         'credit_sales',
@@ -190,7 +215,7 @@ m1HCMTcbuIPO8gGgKdidB7vQoQe67XQ23Parpb/7jEWgq26rMQiH4d4WUUTmjUvQ
     'professional': {
       'name': 'Professional',
       'name_arabic': 'احترافي',
-      'max_users': 1,
+      'max_users': 5,
       'features': [
         'pos',
         'cash_sales',
@@ -227,8 +252,8 @@ m1HCMTcbuIPO8gGgKdidB7vQoQe67XQ23Parpb/7jEWgq26rMQiH4d4WUUTmjUvQ
     },
   };
 
-  // App version
-  static const String appVersion = '2.1.0';
+  // App version (kept aligned with pubspec.yaml)
+  static const String appVersion = '2.3.0';
   static const String appName = 'Professional POS System';
 
   // Support contact

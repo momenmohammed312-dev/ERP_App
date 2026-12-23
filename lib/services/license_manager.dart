@@ -72,6 +72,8 @@ class License {
   final String contactEmail;
   final String? signature;
   final String? hardwareId;
+  /// 'online' (default, periodic heartbeat) or 'offline_file' (skip automatic online checkin).
+  final String licenseMode;
 
   License({
     required this.licenseKey,
@@ -85,6 +87,7 @@ class License {
     required this.contactEmail,
     this.signature,
     this.hardwareId,
+    this.licenseMode = 'online',
   });
 
   /// Hard expiry — no grace period (owner decision, BUG-007 §5 option أ).
@@ -159,6 +162,7 @@ class License {
     'contact_email': contactEmail,
     'signature': signature,
     'hardware_id': hardwareId,
+    'license_mode': licenseMode,
   };
 
   factory License.fromJson(Map<String, dynamic> json) {
@@ -190,6 +194,7 @@ class License {
       contactEmail: json['contact_email'],
       signature: json['signature'],
       hardwareId: json['hardware_id'],
+      licenseMode: '${json['license_mode'] ?? 'online'}',
     );
   }
 }
@@ -520,6 +525,24 @@ class LicenseManager {
         }
 
         await _updateSessionTracking(data);
+        final storedMode = data.licenseJson?['license_mode'] as String?;
+        if (storedMode == 'offline_file' &&
+            leaseLicense.licenseMode != 'offline_file') {
+          return License(
+            licenseKey: leaseLicense.licenseKey,
+            deviceFingerprint: leaseLicense.deviceFingerprint,
+            type: leaseLicense.type,
+            issueDate: leaseLicense.issueDate,
+            expiryDate: leaseLicense.expiryDate,
+            features: leaseLicense.features,
+            maxUsers: leaseLicense.maxUsers,
+            companyName: leaseLicense.companyName,
+            contactEmail: leaseLicense.contactEmail,
+            signature: leaseLicense.signature,
+            hardwareId: leaseLicense.hardwareId,
+            licenseMode: 'offline_file',
+          );
+        }
         return leaseLicense;
       }
 
@@ -850,6 +873,14 @@ class LicenseManager {
             : List<String>.from(LicenseConfig.availableFeatures);
       }
 
+      final claimMaxUsers = p['max_users'];
+      final resolvedMaxUsers = (claimMaxUsers is num && claimMaxUsers >= 1)
+          ? claimMaxUsers.toInt()
+          : _getMaxUsersForType(type);
+      final resolvedMode = (p['license_mode'] == 'offline_file')
+          ? 'offline_file'
+          : 'online';
+
       return _normalizeEntitlements(
         License(
           licenseKey: '${p['license_key']}',
@@ -862,10 +893,11 @@ class LicenseManager {
               ? DateTime.parse(licenseExpiryRaw)
               : issued.add(const Duration(days: 36500)),
           features: features,
-          maxUsers: _getMaxUsersForType(type),
-          companyName: '',
+          maxUsers: resolvedMaxUsers,
+          companyName: '${p['customer_name'] ?? ''}',
           contactEmail: '',
           hardwareId: hardwareId,
+          licenseMode: resolvedMode,
         ),
       );
     } catch (e) {
@@ -914,6 +946,7 @@ class LicenseManager {
       contactEmail: license.contactEmail,
       signature: license.signature,
       hardwareId: license.hardwareId,
+      licenseMode: license.licenseMode,
     );
   }
 
@@ -922,13 +955,32 @@ class LicenseManager {
   Future<LicenseValidationResult> saveLease(
     String token, {
     String? serverTime,
+    String? licenseModeOverride,
   }) async {
-    final license = await _parseLease(token);
-    if (license == null) {
+    final parsed = await _parseLease(token);
+    if (parsed == null) {
       return LicenseValidationResult.invalid(
         'تعذر التحقق من تصريح الترخيص القادم من السيرفر',
       );
     }
+
+    final effectiveMode = licenseModeOverride ?? parsed.licenseMode;
+    final license = effectiveMode == parsed.licenseMode
+        ? parsed
+        : License(
+            licenseKey: parsed.licenseKey,
+            deviceFingerprint: parsed.deviceFingerprint,
+            type: parsed.type,
+            issueDate: parsed.issueDate,
+            expiryDate: parsed.expiryDate,
+            features: parsed.features,
+            maxUsers: parsed.maxUsers,
+            companyName: parsed.companyName,
+            contactEmail: parsed.contactEmail,
+            signature: parsed.signature,
+            hardwareId: parsed.hardwareId,
+            licenseMode: effectiveMode,
+          );
 
     final existing = await SecureLicenseStorage.read();
     final hardwareId = await HardwareIdService.getHardwareId();
@@ -942,6 +994,7 @@ class LicenseManager {
         licenseJson: {
           'lease_token': token,
           'license_key': license.licenseKey,
+          'license_mode': effectiveMode,
           'server_time': serverTime ?? now.toUtc().toIso8601String(),
         },
         lastCheckTime: now,
@@ -995,9 +1048,13 @@ class LicenseManager {
 
     // serverTime is the import moment: no server is involved, so the stored
     // clock-rollback anchor is simply "now".
+    // Every locally imported `.madarlicense` file (including legacy files issued
+    // before `license_mode` existed) defaults to `offline_file` so background
+    // check-ins never disturb offline customers.
     return saveLease(
       token,
       serverTime: LicenseManager.nowProvider().toUtc().toIso8601String(),
+      licenseModeOverride: 'offline_file',
     );
   }
 
@@ -1072,6 +1129,8 @@ class LicenseManager {
   // ════════════════════════════════════════════════════════════════════
 
   Future<void> deactivate() async {
+    // Drop in-memory entitlements immediately so running UI/DAOs lock without restart
+    LicenseEntitlement.instance.reset();
     // Clear secure storage
     await SecureLicenseStorage.clear();
     // Also clear SharedPreferences (legacy)

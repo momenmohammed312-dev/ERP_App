@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:pos_offline_desktop/l10n/l10n.dart';
 import 'package:pos_offline_desktop/widgets/brand/madar_contact_dialog.dart';
 import 'package:pos_offline_desktop/widgets/brand/madar_logo.dart';
 
@@ -14,15 +15,13 @@ class AboutScreen extends StatelessWidget {
     final accent = isDark ? MadarColors.gold : MadarColors.lightPrimary;
     final muted = isDark ? Colors.white60 : MadarColors.lightTextSecondary;
 
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
+    return Scaffold(
         backgroundColor: scaffoldBg,
         appBar: AppBar(
           backgroundColor: cardBg,
           foregroundColor: isDark ? Colors.white : MadarColors.lightTextPrimary,
           title: Text(
-            'حول مِدار — MADAR ERP',
+            context.l10n.about_madar_app_bar,
             style: TextStyle(color: accent, fontWeight: FontWeight.bold),
           ),
         ),
@@ -35,7 +34,7 @@ class AboutScreen extends StatelessWidget {
               const MadarOrbitLogo(size: 72),
               const SizedBox(height: 14),
               Text(
-                kMadarAppTitleAr,
+                context.l10n.brand_compact_title,
                 style: TextStyle(
                   color: accent,
                   fontSize: 26,
@@ -44,7 +43,7 @@ class AboutScreen extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                '$kMadarAppVersion • نظام نقاط البيع والمحاسبة المتكامل',
+                context.l10n.about_tagline(context.l10n.madar_version_label),
                 style: TextStyle(color: muted, fontSize: 14),
               ),
               const SizedBox(height: 28),
@@ -57,29 +56,16 @@ class AboutScreen extends StatelessWidget {
                       cardBg,
                       borderColor,
                       accent,
-                      'نظرة عامة',
-                      '''
-نظام نقاط بيع وإدارة عمليات متكامل يعمل محلياً دون اتصال بالإنترنت.
-قاعدة بيانات SQLite محلية مشفرة ومحمية مع نسخ احتياطي آمن.
-دعم كامل للغة العربية (RTL) والوضعين الفاتح والداكن.
-                      ''',
+                      context.l10n.overview_title,
+                      context.l10n.overview_body,
                     ),
                     _buildCard(
                       context,
                       cardBg,
                       borderColor,
                       accent,
-                      'المميزات',
-                      '''
-• إدارة الفواتير: نقدي / آجل / موردين ومرتجعات
-• إدارة المخزون والمنتجات والتالف والجرد
-• محاسبة العملاء والموردين (دفتر أستاذ)
-• تقارير شاملة: PDF / Excel
-• إدارة الموظفين: رواتب / حضور / إجازات
-• نظام صلاحيات متعدد المستويات
-• نسخ احتياطي تلقائي مُشفَّر
-• ترخيص مُرتبط بالجهاز
-                      ''',
+                      context.l10n.features_title,
+                      context.l10n.features_body,
                     ),
                     Container(
                       width: double.infinity,
@@ -94,7 +80,7 @@ class AboutScreen extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'طرق التواصل والدعم الفني',
+                            context.l10n.contact_and_support_title,
                             style: TextStyle(
                               color: accent,
                               fontSize: 16,
@@ -111,7 +97,7 @@ class AboutScreen extends StatelessWidget {
               ),
               const SizedBox(height: 16),
               Text(
-                '© 2026 $kMadarDeveloperName — جميع الحقوق محفوظة',
+                context.l10n.copyright_notice(kMadarDeveloperName),
                 style: TextStyle(color: muted, fontSize: 12),
               ),
               const SizedBox(height: 6),
@@ -126,7 +112,6 @@ class AboutScreen extends StatelessWidget {
             ],
           ),
         ),
-      ),
     );
   }
 

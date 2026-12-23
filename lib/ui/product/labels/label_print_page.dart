@@ -418,9 +418,7 @@ class _LabelPrintPageState extends State<LabelPrintPage> {
     if (conflictedProductIds.isNotEmpty || conflictedVariantIds.isNotEmpty) {
       final proceed = await showDialog<bool>(
         context: context,
-        builder: (context) => Directionality(
-          textDirection: TextDirection.rtl,
-          child: AlertDialog(
+        builder: (context) => AlertDialog(
             title: const Text('تعارض في الباركود'),
             content: Text(
               'الباركودات التالية مستخدمة بالفعل لمنتجات/أصناف أخرى ولن تُطبع على الملصقات:\n\n$conflictsText\nهل تريد الاستمرار؟',
@@ -436,7 +434,6 @@ class _LabelPrintPageState extends State<LabelPrintPage> {
               ),
             ],
           ),
-        ),
       );
       if (proceed != true || !mounted) return;
     }
@@ -476,9 +473,7 @@ class _LabelPrintPageState extends State<LabelPrintPage> {
     showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (context) => const Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
+      builder: (context) => const AlertDialog(
           content: Row(
             children: [
               CircularProgressIndicator(),
@@ -487,7 +482,6 @@ class _LabelPrintPageState extends State<LabelPrintPage> {
             ],
           ),
         ),
-      ),
     );
 
     try {
@@ -546,9 +540,7 @@ class _LabelPrintPageState extends State<LabelPrintPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
+    return Scaffold(
         appBar: AppBar(
           title: const Text('طباعة ملصقات الباركود'),
           centerTitle: true,
@@ -568,7 +560,6 @@ class _LabelPrintPageState extends State<LabelPrintPage> {
                 ],
               ),
         bottomNavigationBar: _buildBottomBar(theme),
-      ),
     );
   }
 

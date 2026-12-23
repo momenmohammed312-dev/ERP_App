@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:developer';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'dart:ui' as ui;
 import 'package:gap/gap.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -135,9 +134,7 @@ class _EnhancedNewInvoicePageState
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (ctx) => Directionality(
-        textDirection: ui.TextDirection.rtl,
-        child: AlertDialog(
+      builder: (ctx) => AlertDialog(
           title: const Row(children: [
             Icon(Icons.business, color: Color(0xFFC9A84C)),
             SizedBox(width: 8),
@@ -156,7 +153,6 @@ class _EnhancedNewInvoicePageState
             ),
           ],
         ),
-      ),
     );
   }
 

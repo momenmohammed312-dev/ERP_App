@@ -67,9 +67,7 @@ class _UserManagementPageState extends ConsumerState<UserManagementPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
+    return Scaffold(
         backgroundColor: _bgDark,
         appBar: AppBar(
           title: const Text('إدارة المستخدمين'),
@@ -103,7 +101,6 @@ class _UserManagementPageState extends ConsumerState<UserManagementPage> {
           tooltip: 'إضافة مستخدم',
           child: const Icon(Icons.add),
         ),
-      ),
     );
   }
 
@@ -466,9 +463,7 @@ class _UserManagementPageState extends ConsumerState<UserManagementPage> {
     final result = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => Directionality(
-          textDirection: TextDirection.rtl,
-          child: AlertDialog(
+        builder: (ctx, setDialogState) => AlertDialog(
             backgroundColor: _bgCard,
             title: Row(
               children: [
@@ -554,7 +549,6 @@ class _UserManagementPageState extends ConsumerState<UserManagementPage> {
               ),
             ],
           ),
-        ),
       ),
     );
 
@@ -664,9 +658,7 @@ class _UserManagementPageState extends ConsumerState<UserManagementPage> {
 
     final result = await showDialog<bool>(
       context: context,
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
+      builder: (ctx) => AlertDialog(
           backgroundColor: _bgCard,
           title: const Row(children: [
             Icon(Icons.lock_reset, color: _gold),
@@ -732,7 +724,6 @@ class _UserManagementPageState extends ConsumerState<UserManagementPage> {
             ),
           ],
         ),
-      ),
     );
 
     if (result == true) {
@@ -794,9 +785,7 @@ class _UserManagementPageState extends ConsumerState<UserManagementPage> {
   void _deleteUser(AppUser user) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
+      builder: (context) => AlertDialog(
           backgroundColor: _bgCard,
           title: const Text('تأكيد الحذف', style: TextStyle(color: Colors.white)),
           content: Text('هل أنت متأكد من حذف المستخدم "${user.fullName}"؟', style: const TextStyle(color: _textMuted)),
@@ -809,7 +798,6 @@ class _UserManagementPageState extends ConsumerState<UserManagementPage> {
             ),
           ],
         ),
-      ),
     );
     if (confirmed == true) {
       try {
@@ -899,9 +887,7 @@ class _AddUserDialogState extends State<_AddUserDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: AlertDialog(
+    return AlertDialog(
         backgroundColor: _bgCard,
         title: const Text('إضافة مستخدم جديد', style: TextStyle(color: _gold)),
         content: SizedBox(
@@ -965,7 +951,6 @@ class _AddUserDialogState extends State<_AddUserDialog> {
                 : const Text('حفظ'),
           ),
         ],
-      ),
     );
   }
 
@@ -1069,9 +1054,7 @@ class _EditUserDialogState extends State<_EditUserDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: AlertDialog(
+    return AlertDialog(
         backgroundColor: _bgCard,
         title: Text('تعديل المستخدم: ${widget.user.fullName}', style: const TextStyle(color: _gold)),
         content: SizedBox(
@@ -1171,7 +1154,6 @@ class _EditUserDialogState extends State<_EditUserDialog> {
                 : const Text('تعديل'),
           ),
         ],
-      ),
     );
   }
 

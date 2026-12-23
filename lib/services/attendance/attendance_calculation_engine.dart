@@ -255,6 +255,17 @@ class AttendanceCalculationEngine {
     final scheduleStart = schedule.workStartMinutesSinceMidnight;
     final scheduleEnd = schedule.workEndMinutesSinceMidnight;
     final graceEnd = scheduleStart + schedule.gracePeriodMinutes;
+    final isOvernight = AttendanceShiftBounds.isOvernightSchedule(
+      workStartMinutes: scheduleStart,
+      workEndMinutes: scheduleEnd,
+    );
+    final effectiveCheckInMinutes = isOvernight
+        ? AttendanceShiftBounds.overnightCheckInMinutes(
+            checkIn: checkInTime,
+            workStartMinutes: scheduleStart,
+            workEndMinutes: scheduleEnd,
+          )
+        : checkInMinutes;
 
     // Determine status
     String status;
@@ -265,15 +276,16 @@ class AttendanceCalculationEngine {
     // lateness: the shift she was "late" to had already closed. Requires the
     // day to have actually run past that end, so a genuinely late employee who
     // simply leaves shortly after 17:00 is still 'late'.
-    final offScheduleStart = checkInMinutes >= scheduleEnd &&
+    final offScheduleStart = !isOvernight &&
+        checkInMinutes >= scheduleEnd &&
         AttendanceShiftBounds.isOffScheduleMidnightCrossing(
           co: checkOutTime,
           ci: checkInTime,
         );
 
-    if (checkInMinutes <= scheduleStart) {
+    if (effectiveCheckInMinutes <= scheduleStart) {
       status = 'present';
-    } else if (checkInMinutes <= graceEnd) {
+    } else if (effectiveCheckInMinutes <= graceEnd) {
       status = 'present'; // Within grace period
     } else if (offScheduleStart) {
       status = 'present';
@@ -281,7 +293,7 @@ class AttendanceCalculationEngine {
       status = 'late';
       // Bug 4(a): count only minutes past the grace END, not the whole
       // overage from schedule start (grace minutes are allowed, not late).
-      lateMinutes = checkInMinutes - graceEnd;
+      lateMinutes = effectiveCheckInMinutes - graceEnd;
     }
 
     // Calculate working hours and overtime.
@@ -329,16 +341,36 @@ class AttendanceCalculationEngine {
       // one. For a same-day check-out the two formulations are algebraically
       // identical, so normal shifts are unaffected; for a check-out past
       // midnight the clock form collapsed to 0 and credited nothing.
-      final scheduleEndAt = DateTime(
-        checkInTime.year,
-        checkInTime.month,
-        checkInTime.day,
-        schedule.workEndHour,
-        schedule.workEndMinute,
-      );
-      final scheduleEndFinal = scheduleEnd <= scheduleStart
-          ? scheduleEndAt.add(const Duration(days: 1))
-          : scheduleEndAt;
+      late final DateTime scheduleEndFinal;
+      if (isOvernight) {
+        final cutoff = AttendanceShiftBounds.overnightCheckoutCutoffMinutes(
+          workStartMinutes: scheduleStart,
+          workEndMinutes: scheduleEnd,
+        );
+        final checkInDay = AttendanceShiftBounds.dateOnly(checkInTime);
+        final shiftWorkDate = checkInMinutes < cutoff
+            ? checkInDay.subtract(const Duration(days: 1))
+            : checkInDay;
+        final nextDay = shiftWorkDate.add(const Duration(days: 1));
+        scheduleEndFinal = DateTime(
+          nextDay.year,
+          nextDay.month,
+          nextDay.day,
+          schedule.workEndHour,
+          schedule.workEndMinute,
+        );
+      } else {
+        final scheduleEndAt = DateTime(
+          checkInTime.year,
+          checkInTime.month,
+          checkInTime.day,
+          schedule.workEndHour,
+          schedule.workEndMinute,
+        );
+        scheduleEndFinal = scheduleEnd <= scheduleStart
+            ? scheduleEndAt.add(const Duration(days: 1))
+            : scheduleEndAt;
+      }
       final overtimeStart = scheduleEndFinal
           .add(Duration(minutes: schedule.overtimeGraceMinutes));
       if (effectiveCheckOut.isAfter(overtimeStart)) {
@@ -354,7 +386,13 @@ class AttendanceCalculationEngine {
       // (00:00) reads before the scheduled end (17:00), so without this guard
       // the row now that status is 'present' would enter this branch - before
       // v73 it only escaped because the status happened to be 'late'.
-      if (checkOutMinutes < scheduleEnd &&
+      if (isOvernight) {
+        if (effectiveCheckOut.isBefore(scheduleEndFinal) && status != 'late') {
+          if (netWorkedMinutes < schedule.standardMinutesPerDay * 0.5) {
+            status = 'early_leave';
+          }
+        }
+      } else if (checkOutMinutes < scheduleEnd &&
           status != 'late' &&
           !AttendanceShiftBounds.isOffScheduleMidnightCrossing(
             co: checkOutTime,

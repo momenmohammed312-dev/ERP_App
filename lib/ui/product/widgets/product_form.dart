@@ -514,9 +514,7 @@ class _ProductFormState extends State<ProductForm> {
 
     final saved = await showDialog<bool>(
       context: context,
-      builder: (context) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
+      builder: (context) => AlertDialog(
           title: Text(existing != null ? 'تعديل الصنف' : 'إضافة صنف جديد'),
           content: Form(
             key: formKey,
@@ -620,7 +618,6 @@ class _ProductFormState extends State<ProductForm> {
             ),
           ],
         ),
-      ),
     );
 
     final name = nameCtrl.text.trim();

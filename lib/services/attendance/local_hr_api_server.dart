@@ -252,6 +252,12 @@ class LocalHrApiServer {
         }
         return _handleCreateAdvance(request);
       }
+      if (path == '/api/v1/staff/rewards') {
+        if (!allowSalaryApiExport) {
+          return _salaryAccessDenied();
+        }
+        return _handleCreateReward(request);
+      }
       return _ApiResponse(
         405,
         {
@@ -270,21 +276,32 @@ class LocalHrApiServer {
           segs[0] == 'api' &&
           segs[1] == 'v1' &&
           segs[2] == 'staff' &&
-          segs[3] == 'advances' &&
+          (segs[3] == 'advances' || segs[3] == 'rewards') &&
           segs[4].isNotEmpty) {
         if (!allowSalaryApiExport) {
           return _salaryAccessDenied();
         }
-        final advanceId = int.tryParse(segs[4]);
-        if (advanceId == null || advanceId <= 0) {
-          return _badRequest('Valid numeric advance id is required.');
+        final isReward = segs[3] == 'rewards';
+        final recordId = int.tryParse(segs[4]);
+        if (recordId == null || recordId <= 0) {
+          return _badRequest(
+            isReward
+                ? 'Valid numeric reward id is required.'
+                : 'Valid numeric advance id is required.',
+          );
         }
-        final deleted = await _reportService.deleteAdvanceFromApi(advanceId);
+        final deleted = isReward
+            ? await _reportService.deleteRewardFromApi(recordId)
+            : await _reportService.deleteAdvanceFromApi(recordId);
         if (!deleted) {
-          return _notFound('Advance "$advanceId" was not found.');
+          return _notFound(
+            isReward
+                ? 'Reward "$recordId" was not found.'
+                : 'Advance "$recordId" was not found.',
+          );
         }
         return _ApiResponse(200, {
-          'data': {'id': advanceId, 'deleted': true},
+          'data': {'id': recordId, 'deleted': true},
         });
       }
       return _ApiResponse(
@@ -292,7 +309,8 @@ class LocalHrApiServer {
         {
           'error': {
             'code': 'METHOD_NOT_ALLOWED',
-            'message': 'DELETE is only supported for /api/v1/staff/advances/:id.',
+            'message':
+                'DELETE is only supported for /api/v1/staff/advances/:id and /api/v1/staff/rewards/:id.',
           },
         },
         const {'Allow': 'GET'},
@@ -372,6 +390,34 @@ class LocalHrApiServer {
         roundTo5: roundTo5,
       );
       return _ApiResponse(200, {'data': report.toJson()});
+    }
+
+    if (path == '/api/v1/staff/rewards') {
+      if (!allowSalaryApiExport) {
+        return _salaryAccessDenied();
+      }
+      final now = DateTime.now();
+      final from = query.containsKey('from') && query['from']!.isNotEmpty
+          ? _parseIsoDate(query['from'])
+          : DateTime(now.year, now.month, 1);
+      final to = query.containsKey('to') && query['to']!.isNotEmpty
+          ? _parseIsoDate(query['to'])
+          : DateTime(now.year, now.month, now.day);
+      if (from == null || to == null) {
+        return _badRequest(
+          'Valid from and to dates in YYYY-MM-DD format are required.',
+        );
+      }
+      if (from.isAfter(to)) {
+        return _badRequest('from date must not be after to date.');
+      }
+      final result = await _reportService.listRewardsForApi(
+        from: from,
+        to: to,
+        staffId: query['staffId'],
+        type: query['type'],
+      );
+      return _ApiResponse(200, {'data': result});
     }
 
     if (path == '/api/v1/staff/reports/summary') {
@@ -643,13 +689,15 @@ class LocalHrApiServer {
         },
       );
 
-  Future<_ApiResponse> _handleCreateAdvance(HttpRequest request) async {
+  Future<(Map<String, dynamic>?, _ApiResponse?)> _readJsonBody(
+    HttpRequest request,
+  ) async {
     final chunks = <int>[];
     var totalBytes = 0;
     await for (final chunk in request) {
       totalBytes += chunk.length;
       if (totalBytes > 65536) {
-        return _badRequest('Request body is too large.');
+        return (null, _badRequest('Request body is too large.'));
       }
       chunks.addAll(chunk);
     }
@@ -657,33 +705,40 @@ class LocalHrApiServer {
     try {
       rawBody = utf8.decode(chunks, allowMalformed: false).trim();
     } catch (_) {
-      return _badRequest('Request body must be valid UTF-8 JSON.');
+      return (null, _badRequest('Request body must be valid UTF-8 JSON.'));
     }
     if (rawBody.isEmpty) {
-      return _badRequest('JSON request body is required.');
+      return (null, _badRequest('JSON request body is required.'));
     }
     Object? decoded;
     try {
       decoded = jsonDecode(rawBody);
     } catch (_) {
-      return _badRequest('Invalid JSON body.');
+      return (null, _badRequest('Invalid JSON body.'));
     }
     if (decoded is! Map<String, dynamic>) {
-      return _badRequest('JSON object body is required.');
+      return (null, _badRequest('JSON object body is required.'));
     }
+    return (decoded, null);
+  }
 
-    final staffId = (decoded['staffId'] as String?)?.trim() ?? '';
+  Future<_ApiResponse> _handleCreateAdvance(HttpRequest request) async {
+    final (decoded, errorResponse) = await _readJsonBody(request);
+    if (errorResponse != null) return errorResponse;
+    final body = decoded!;
+
+    final staffId = (body['staffId'] as String?)?.trim() ?? '';
     if (staffId.isEmpty) {
       return _badRequest('staffId is required.');
     }
-    final rawAmount = decoded['amount'];
+    final rawAmount = body['amount'];
     final amount = rawAmount is num ? rawAmount.toDouble() : null;
     if (amount == null || !amount.isFinite || amount <= 0) {
       return _badRequest('amount must be a positive number.');
     }
 
     DateTime? requestDate;
-    final rawDate = decoded['requestDate'] as String?;
+    final rawDate = body['requestDate'] as String?;
     if (rawDate != null && rawDate.trim().isNotEmpty) {
       requestDate = _parseIsoDate(rawDate.trim());
       if (requestDate == null) {
@@ -692,7 +747,7 @@ class LocalHrApiServer {
     }
 
     final rawStatus =
-        ((decoded['status'] as String?)?.trim() ?? 'approved').toLowerCase();
+        ((body['status'] as String?)?.trim() ?? 'approved').toLowerCase();
     const allowedStatuses = <String>{'pending', 'approved', 'paid'};
     if (!allowedStatuses.contains(rawStatus)) {
       return _badRequest(
@@ -700,12 +755,81 @@ class LocalHrApiServer {
       );
     }
 
-    final notes = (decoded['reason'] ?? decoded['notes']) as String?;
+    final notes = (body['reason'] ?? body['notes']) as String?;
     final created = await _reportService.createAdvanceFromApi(
       staffId: staffId,
       amount: amount,
       requestDate: requestDate,
       status: rawStatus,
+      notes: notes,
+    );
+    if (created == null) {
+      return _notFound('Staff member "$staffId" was not found.');
+    }
+    return _ApiResponse(201, {'data': created});
+  }
+
+  Future<_ApiResponse> _handleCreateReward(HttpRequest request) async {
+    final (decoded, errorResponse) = await _readJsonBody(request);
+    if (errorResponse != null) return errorResponse;
+    final body = decoded!;
+
+    final staffId = (body['staffId'] as String?)?.trim() ?? '';
+    if (staffId.isEmpty) {
+      return _badRequest('staffId is required.');
+    }
+    final title = (body['title'] as String?)?.trim() ?? '';
+    if (title.isEmpty || title.length > 150) {
+      return _badRequest(
+        'title is required and must be at most 150 characters.',
+      );
+    }
+    final rawAmount = body['amount'];
+    final amount = rawAmount is num ? rawAmount.toDouble() : null;
+    if (amount == null || !amount.isFinite || amount <= 0) {
+      return _badRequest('amount must be a positive number.');
+    }
+
+    DateTime? effectiveDate;
+    final rawDate = (body['effectiveDate'] ?? body['date']) as String?;
+    if (rawDate != null && rawDate.trim().isNotEmpty) {
+      effectiveDate = _parseIsoDate(rawDate.trim());
+      if (effectiveDate == null) {
+        return _badRequest('effectiveDate must be in YYYY-MM-DD format.');
+      }
+    }
+
+    final rawType = ((body['type'] as String?)?.trim() ?? 'reward')
+        .toLowerCase();
+    if (rawType != 'reward' && rawType != 'penalty') {
+      return _badRequest('type must be reward or penalty.');
+    }
+
+    final rawCategory =
+        ((body['category'] as String?)?.trim() ?? 'bonus').toLowerCase();
+    const allowedCategories = <String>{
+      'bonus',
+      'allowance',
+      'performance',
+      'attendance',
+      'penalty',
+      'damage',
+      'behavior',
+    };
+    if (!allowedCategories.contains(rawCategory)) {
+      return _badRequest(
+        'category must be one of: bonus, allowance, performance, attendance, penalty, damage, behavior.',
+      );
+    }
+
+    final notes = (body['notes'] ?? body['reason']) as String?;
+    final created = await _reportService.createRewardFromApi(
+      staffId: staffId,
+      title: title,
+      amount: amount,
+      effectiveDate: effectiveDate,
+      category: rawCategory,
+      type: rawType,
       notes: notes,
     );
     if (created == null) {

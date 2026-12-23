@@ -7,6 +7,7 @@ import '../../core/models/user_model.dart';
 import '../../core/provider/auth_provider.dart';
 import '../../widgets/permission_guard.dart';
 import '../../services/attendance/attendance_deduction_calculator.dart';
+import '../../services/attendance/attendance_shift_bounds.dart';
 import '../../services/attendance/attendance_time_utils.dart';
 import 'package:intl/intl.dart';
 import 'manual_override_dialog.dart';
@@ -954,6 +955,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
   bool _isPermissionRecord(Attendance r) {
     return AttendanceDeductionRules.isPermissionRecord(
       r,
+      workStartMinutes: _scheduleStartMinutes(),
       workEndMinutes: _scheduleEndMinutes(),
     );
   }
@@ -2134,16 +2136,27 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
 
     String status;
     if (record.checkInTime != null) {
-      final ci =
-          record.checkInTime!.hour * 60 + record.checkInTime!.minute;
+      final workStart = _scheduleStartMinutes();
+      final workEnd = _scheduleEndMinutes();
+      final isOvernight = AttendanceShiftBounds.isOvernightSchedule(
+        workStartMinutes: workStart,
+        workEndMinutes: workEnd,
+      );
+      final ci = isOvernight
+          ? AttendanceShiftBounds.overnightCheckInMinutes(
+              checkIn: record.checkInTime!,
+              workStartMinutes: workStart,
+              workEndMinutes: workEnd,
+            )
+          : record.checkInTime!.hour * 60 + record.checkInTime!.minute;
       // v73: an off-schedule day that ran through the night reverts to
       // 'present', matching what the engine now writes and what the deduction
       // calculator already assumes. Without this, cancelling a permission on
       // such a row would re-label it 'late' and re-introduce the deduction the
       // midnight-crossing exemption just removed.
-      final offSchedule =
+      final offSchedule = !isOvernight &&
           AttendanceDeductionRules.isOffScheduleMidnightCrossing(record);
-      status = (!offSchedule && ci > _scheduleStartMinutes() + _graceMinutes)
+      status = (!offSchedule && ci > workStart + _graceMinutes)
           ? 'late'
           : 'present';
     } else if (record.checkOutTime != null) {

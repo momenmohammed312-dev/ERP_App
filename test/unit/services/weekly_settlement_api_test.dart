@@ -589,4 +589,354 @@ void main() {
       await server.stop();
     }
   });
+
+  group('FEAT-047: /api/v1/staff/rewards end-to-end scenario', () {
+    test('enforces API key and allowSalaryApiExport guards', () async {
+      final disabledServer = LocalHrApiServer(
+        service,
+        allowSalaryApiExport: false,
+      );
+      final disabledPort = await disabledServer.start(port: 0, apiKey: apiKey);
+      try {
+        final unauth = await request('/api/v1/staff/rewards', port: disabledPort);
+        expect(unauth.statusCode, 401);
+
+        final deniedGet = await request(
+          '/api/v1/staff/rewards',
+          port: disabledPort,
+          apiKeyHeader: apiKey,
+        );
+        expect(deniedGet.statusCode, 403);
+
+        final deniedPost = await postRequest(
+          '/api/v1/staff/rewards',
+          {'staffId': 'SYN-WS1', 'title': 'مكافأة إنتاج', 'amount': 200},
+          port: disabledPort,
+          apiKeyHeader: apiKey,
+        );
+        expect(deniedPost.statusCode, 403);
+
+        final deniedDelete = await deleteRequest(
+          '/api/v1/staff/rewards/1',
+          port: disabledPort,
+          apiKeyHeader: apiKey,
+        );
+        expect(deniedDelete.statusCode, 403);
+      } finally {
+        await disabledServer.stop();
+      }
+    });
+
+    test('validates inputs and isolates per-employee rewards in settlement',
+        () async {
+      await addStaff(
+        'SYN-WS2',
+        'Synthetic Worker B',
+        'Operations',
+        employmentType: 'weekly',
+        basicSalary: 1200.0,
+      );
+      await addAttendance(
+        staffId: 'SYN-WS2',
+        date: today,
+        status: 'present',
+        workingHours: 8.0,
+      );
+
+      final server = LocalHrApiServer(service, allowSalaryApiExport: true);
+      final port = await server.start(port: 0, apiKey: apiKey);
+      try {
+        // Validation guards
+        final missingTitle = await postRequest(
+          '/api/v1/staff/rewards',
+          {'staffId': 'SYN-WS1', 'title': '   ', 'amount': 200},
+          port: port,
+          apiKeyHeader: apiKey,
+        );
+        expect(missingTitle.statusCode, 400);
+
+        final badAmount = await postRequest(
+          '/api/v1/staff/rewards',
+          {'staffId': 'SYN-WS1', 'title': 'مكافأة', 'amount': 0},
+          port: port,
+          apiKeyHeader: apiKey,
+        );
+        expect(badAmount.statusCode, 400);
+
+        final unknownStaff = await postRequest(
+          '/api/v1/staff/rewards',
+          {'staffId': 'NO-SUCH-EMP', 'title': 'مكافأة', 'amount': 100},
+          port: port,
+          apiKeyHeader: apiKey,
+        );
+        expect(unknownStaff.statusCode, 404);
+
+        final missingDelete = await deleteRequest(
+          '/api/v1/staff/rewards/999999',
+          port: port,
+          apiKeyHeader: apiKey,
+        );
+        expect(missingDelete.statusCode, 404);
+
+        // Baseline settlement before new rewards: SYN-WS1 already has 50.0 reward
+        final beforeRes = await request(
+          '/api/v1/attendance/reports/weekly-settlement'
+          '?from=${dateText(from)}&to=${dateText(today)}&department=Operations&roundTo5=false',
+          port: port,
+          apiKeyHeader: apiKey,
+        );
+        expect(beforeRes.statusCode, 200);
+        final beforeItems = ((beforeRes.json['data'] as Map<String, dynamic>)['items']
+                as List<dynamic>)
+            .cast<Map<String, dynamic>>();
+        final beforeWs1 =
+            beforeItems.firstWhere((e) => e['staffId'] == 'SYN-WS1');
+        final beforeWs2 =
+            beforeItems.firstWhere((e) => e['staffId'] == 'SYN-WS2');
+        final ws1BaseAdd = (beforeWs1['additions'] as num).toDouble();
+        final ws1BaseNet = (beforeWs1['netPayable'] as num).toDouble();
+        final ws2BaseAdd = (beforeWs2['additions'] as num).toDouble();
+        final ws2BaseNet = (beforeWs2['netPayable'] as num).toDouble();
+
+        // Owner adds 2 custom rewards for SYN-WS1 and 1 for SYN-WS2
+        final r1 = await postRequest(
+          '/api/v1/staff/rewards',
+          {
+            'staffId': 'SYN-WS1',
+            'title': 'مكافأة إنتاج',
+            'amount': 250.0,
+            'effectiveDate': dateText(today),
+            'notes': 'تارجت الأسبوع',
+          },
+          port: port,
+          apiKeyHeader: apiKey,
+        );
+        expect(r1.statusCode, 201);
+        final r1Data = r1.json['data'] as Map<String, dynamic>;
+        expect(r1Data['title'], 'مكافأة إنتاج');
+        expect((r1Data['amount'] as num).toDouble(), 250.0);
+        expect(r1Data['id'], isA<int>());
+
+        final r2 = await postRequest(
+          '/api/v1/staff/rewards',
+          {
+            'staffId': 'SYN-WS1',
+            'title': 'حافز انتظام',
+            'amount': 200.0,
+            'effectiveDate': dateText(today),
+          },
+          port: port,
+          apiKeyHeader: apiKey,
+        );
+        expect(r2.statusCode, 201);
+        final r2Id = (r2.json['data'] as Map<String, dynamic>)['id'] as int;
+
+        final r3 = await postRequest(
+          '/api/v1/staff/rewards',
+          {
+            'staffId': 'SYN-WS2',
+            'title': 'إضافي شغل',
+            'amount': 150.0,
+            'effectiveDate': dateText(today),
+          },
+          port: port,
+          apiKeyHeader: apiKey,
+        );
+        expect(r3.statusCode, 201);
+
+        // List rewards endpoint verifies all active rewards
+        final listRes = await request(
+          '/api/v1/staff/rewards?from=${dateText(from)}&to=${dateText(today)}&type=reward',
+          port: port,
+          apiKeyHeader: apiKey,
+        );
+        expect(listRes.statusCode, 200);
+        final listData = listRes.json['data'] as Map<String, dynamic>;
+        final entries = (listData['entries'] as List<dynamic>)
+            .cast<Map<String, dynamic>>();
+        expect(entries.any((e) => e['title'] == 'مكافأة إنتاج'), isTrue);
+        expect(entries.any((e) => e['title'] == 'حافز انتظام'), isTrue);
+        expect(entries.any((e) => e['title'] == 'إضافي شغل'), isTrue);
+        expect((listData['totalAmount'] as num).toDouble(), closeTo(750.0, 0.01));
+
+        // Weekly settlement reflects per-employee isolated additions
+        final midRes = await request(
+          '/api/v1/attendance/reports/weekly-settlement'
+          '?from=${dateText(from)}&to=${dateText(today)}&department=Operations&roundTo5=false',
+          port: port,
+          apiKeyHeader: apiKey,
+        );
+        final midItems = ((midRes.json['data'] as Map<String, dynamic>)['items']
+                as List<dynamic>)
+            .cast<Map<String, dynamic>>();
+        final midWs1 = midItems.firstWhere((e) => e['staffId'] == 'SYN-WS1');
+        final midWs2 = midItems.firstWhere((e) => e['staffId'] == 'SYN-WS2');
+        expect((midWs1['additions'] as num).toDouble(),
+            closeTo(ws1BaseAdd + 450.0, 0.01));
+        expect((midWs1['netPayable'] as num).toDouble(),
+            closeTo(ws1BaseNet + 450.0, 0.01));
+        expect((midWs2['additions'] as num).toDouble(),
+            closeTo(ws2BaseAdd + 150.0, 0.01));
+        expect((midWs2['netPayable'] as num).toDouble(),
+            closeTo(ws2BaseNet + 150.0, 0.01));
+
+        // Soft-delete r2 (200) and verify settlement reverts ONLY by 200
+        final delRes = await deleteRequest(
+          '/api/v1/staff/rewards/$r2Id',
+          port: port,
+          apiKeyHeader: apiKey,
+        );
+        expect(delRes.statusCode, 200);
+        expect((delRes.json['data'] as Map<String, dynamic>)['deleted'], isTrue);
+
+        // Second delete returns 404
+        final delAgain = await deleteRequest(
+          '/api/v1/staff/rewards/$r2Id',
+          port: port,
+          apiKeyHeader: apiKey,
+        );
+        expect(delAgain.statusCode, 404);
+
+        final afterRes = await request(
+          '/api/v1/attendance/reports/weekly-settlement'
+          '?from=${dateText(from)}&to=${dateText(today)}&department=Operations&roundTo5=false',
+          port: port,
+          apiKeyHeader: apiKey,
+        );
+        final afterItems = ((afterRes.json['data'] as Map<String, dynamic>)['items']
+                as List<dynamic>)
+            .cast<Map<String, dynamic>>();
+        final afterWs1 =
+            afterItems.firstWhere((e) => e['staffId'] == 'SYN-WS1');
+        expect((afterWs1['additions'] as num).toDouble(),
+            closeTo(ws1BaseAdd + 250.0, 0.01));
+        expect((afterWs1['netPayable'] as num).toDouble(),
+            closeTo(ws1BaseNet + 250.0, 0.01));
+      } finally {
+        await server.stop();
+      }
+    });
+
+    test('FEAT-048: manual penalties (damage/breakage) deduct only from target employee and revert on delete',
+        () async {
+      await addStaff(
+        'SYN-WS2',
+        'Synthetic Worker B',
+        'Operations',
+        employmentType: 'weekly',
+        basicSalary: 1200.0,
+      );
+      await addAttendance(
+        staffId: 'SYN-WS2',
+        date: today,
+        status: 'present',
+        workingHours: 8.0,
+      );
+
+      final server = LocalHrApiServer(service, allowSalaryApiExport: true);
+      final port = await server.start(port: 0, apiKey: apiKey);
+      try {
+        final beforeRes = await request(
+          '/api/v1/attendance/reports/weekly-settlement'
+          '?from=${dateText(from)}&to=${dateText(today)}&department=Operations&roundTo5=false',
+          port: port,
+          apiKeyHeader: apiKey,
+        );
+        expect(beforeRes.statusCode, 200);
+        final beforeItems = ((beforeRes.json['data'] as Map<String, dynamic>)['items']
+                as List<dynamic>)
+            .cast<Map<String, dynamic>>();
+        final ws1Before =
+            beforeItems.firstWhere((e) => e['staffId'] == 'SYN-WS1');
+        final ws2Before =
+            beforeItems.firstWhere((e) => e['staffId'] == 'SYN-WS2');
+        final ws1BaseDed = (ws1Before['deductions'] as num).toDouble();
+        final ws2BaseDed = (ws2Before['deductions'] as num).toDouble();
+        final ws2BaseNet = (ws2Before['netPayable'] as num).toDouble();
+
+        // Owner adds a manual damage penalty for SYN-WS2
+        final pRes = await postRequest(
+          '/api/v1/staff/rewards',
+          {
+            'staffId': 'SYN-WS2',
+            'title': 'إتلاف خامة',
+            'amount': 120.0,
+            'effectiveDate': dateText(today),
+            'category': 'damage',
+            'type': 'penalty',
+            'notes': 'كسر ماكينة',
+          },
+          port: port,
+          apiKeyHeader: apiKey,
+        );
+        expect(pRes.statusCode, 201);
+        final pData = pRes.json['data'] as Map<String, dynamic>;
+        final penaltyId = pData['id'] as int;
+        expect(pData['type'], 'penalty');
+        expect(pData['category'], 'damage');
+        expect(pData['title'], 'إتلاف خامة');
+
+        // Listing with type=penalty includes it; type=reward excludes it
+        final penList = await request(
+          '/api/v1/staff/rewards?from=${dateText(from)}&to=${dateText(today)}&type=penalty',
+          port: port,
+          apiKeyHeader: apiKey,
+        );
+        expect(penList.statusCode, 200);
+        final penEntries = ((penList.json['data'] as Map<String, dynamic>)['entries']
+                as List<dynamic>)
+            .cast<Map<String, dynamic>>();
+        expect(penEntries.any((e) => e['id'] == penaltyId && e['title'] == 'إتلاف خامة'), isTrue);
+
+        final rewList = await request(
+          '/api/v1/staff/rewards?from=${dateText(from)}&to=${dateText(today)}&type=reward',
+          port: port,
+          apiKeyHeader: apiKey,
+        );
+        final rewEntries = ((rewList.json['data'] as Map<String, dynamic>)['entries']
+                as List<dynamic>)
+            .cast<Map<String, dynamic>>();
+        expect(rewEntries.any((e) => e['id'] == penaltyId), isFalse);
+
+        // Weekly settlement adds +120 to SYN-WS2 deductions and -120 to netPayable; SYN-WS1 untouched
+        final midRes = await request(
+          '/api/v1/attendance/reports/weekly-settlement'
+          '?from=${dateText(from)}&to=${dateText(today)}&department=Operations&roundTo5=false',
+          port: port,
+          apiKeyHeader: apiKey,
+        );
+        final midItems = ((midRes.json['data'] as Map<String, dynamic>)['items']
+                as List<dynamic>)
+            .cast<Map<String, dynamic>>();
+        final ws1Mid = midItems.firstWhere((e) => e['staffId'] == 'SYN-WS1');
+        final ws2Mid = midItems.firstWhere((e) => e['staffId'] == 'SYN-WS2');
+        expect((ws1Mid['deductions'] as num).toDouble(), closeTo(ws1BaseDed, 0.01));
+        expect((ws2Mid['deductions'] as num).toDouble(), closeTo(ws2BaseDed + 120.0, 0.01));
+        expect((ws2Mid['netPayable'] as num).toDouble(), closeTo(ws2BaseNet - 120.0, 0.01));
+
+        // Soft-cancel penalty -> reverts SYN-WS2 deductions and netPayable
+        final delRes = await deleteRequest(
+          '/api/v1/staff/rewards/$penaltyId',
+          port: port,
+          apiKeyHeader: apiKey,
+        );
+        expect(delRes.statusCode, 200);
+
+        final afterRes = await request(
+          '/api/v1/attendance/reports/weekly-settlement'
+          '?from=${dateText(from)}&to=${dateText(today)}&department=Operations&roundTo5=false',
+          port: port,
+          apiKeyHeader: apiKey,
+        );
+        final afterItems = ((afterRes.json['data'] as Map<String, dynamic>)['items']
+                as List<dynamic>)
+            .cast<Map<String, dynamic>>();
+        final ws2After = afterItems.firstWhere((e) => e['staffId'] == 'SYN-WS2');
+        expect((ws2After['deductions'] as num).toDouble(), closeTo(ws2BaseDed, 0.01));
+        expect((ws2After['netPayable'] as num).toDouble(), closeTo(ws2BaseNet, 0.01));
+      } finally {
+        await server.stop();
+      }
+    });
+  });
 }

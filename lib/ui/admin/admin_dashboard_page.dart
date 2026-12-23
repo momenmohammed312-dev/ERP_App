@@ -3,7 +3,6 @@
 // ════════════════════════════════════════════════════════════════════════
 
 import 'dart:io';
-import 'dart:ui' as ui;
 import 'package:drift/drift.dart' as drift;
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
@@ -2172,9 +2171,7 @@ class _CustomersPageContentState extends State<_CustomersPageContent> {
 
     showDialog(
       context: context,
-      builder: (dialogContext) => Directionality(
-        textDirection: ui.TextDirection.rtl,
-        child: AlertDialog(
+      builder: (dialogContext) => AlertDialog(
           title: Text('سداد قيمة للعميل: ${customer.name}'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -2259,7 +2256,6 @@ class _CustomersPageContentState extends State<_CustomersPageContent> {
             ),
           ],
         ),
-      ),
     );
   }
 

@@ -84,7 +84,7 @@ class _BiometricEnrollmentPageState extends ConsumerState<BiometricEnrollmentPag
                           selectedDevice?.ipAddress != null &&
                           selectedDevice?.port != null)
                         Align(
-                          alignment: Alignment.centerRight,
+                          alignment: AlignmentDirectional.centerStart,
                           child: TextButton.icon(
                             icon: isFetchingDeviceUsers
                                 ? const SizedBox(

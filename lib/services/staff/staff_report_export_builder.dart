@@ -65,6 +65,24 @@ class StaffReportExportBuilder {
         return _advancesDataset(bundle, title, period, scope, redacted);
       case StaffReportType.permissions:
         return _permissionsDataset(bundle, title, period, scope, redacted);
+      case StaffReportType.rewards:
+        return _rewardsPenaltiesDataset(
+          report: bundle.rewardsReport,
+          isPenalty: false,
+          title: title,
+          period: period,
+          scope: scope,
+          redacted: redacted,
+        );
+      case StaffReportType.penalties:
+        return _rewardsPenaltiesDataset(
+          report: bundle.penaltiesReport,
+          isPenalty: true,
+          title: title,
+          period: period,
+          scope: scope,
+          redacted: redacted,
+        );
       case StaffReportType.comprehensive:
         return _comprehensiveDataset(bundle, title, period, scope, redacted);
     }
@@ -837,6 +855,109 @@ class StaffReportExportBuilder {
     );
   }
 
+  static StaffReportExportDataset _rewardsPenaltiesDataset({
+    required RewardsPenaltiesReport? report,
+    required bool isPenalty,
+    required String title,
+    required String period,
+    required String scope,
+    required bool redacted,
+  }) {
+    if (report == null) return _emptyDataset(title, period, scope, redacted);
+    final headers = [
+      'الكود',
+      'الاسم',
+      'القسم',
+      'الوظيفة',
+      'عدد السجلات',
+      'الإجمالي',
+      'آخر تاريخ',
+    ];
+    final rows = <List<String>>[];
+    for (final row in report.employees) {
+      rows.add([
+        row.staffId,
+        row.staffName,
+        row.department ?? '',
+        row.position,
+        _number(row.count),
+        _number(row.totalAmount),
+        row.latestDate ?? '',
+      ]);
+    }
+    final t = report.totals;
+    final totals = [
+      'الإجمالي',
+      '',
+      '',
+      '',
+      _number(t.entriesCount),
+      _number(t.totalAmount),
+      '',
+    ];
+    final sectionTitle = isPenalty
+        ? 'تفاصيل الخصومات والجزاءات'
+        : 'تفاصيل المكافآت والإضافي';
+    return StaffReportExportDataset(
+      title: title,
+      subtitle: isPenalty
+          ? 'تقرير الخصومات والجزاءات اليدوية'
+          : 'تقرير المكافآت والإضافي اليدوي',
+      periodLabel: period,
+      scopeLabel: scope,
+      salaryRedacted: redacted,
+      summaryMetrics: [
+        MapEntry('عدد السجلات', _number(t.entriesCount)),
+        MapEntry('عدد الموظفين', _number(t.employeesCount)),
+        MapEntry('الإجمالي', _number(t.totalAmount)),
+      ],
+      headers: headers,
+      rows: rows,
+      totalsRow: totals,
+      dossierSections: [
+        StaffReportExportSection(
+          title: sectionTitle,
+          headers: [
+            'الرقم',
+            'التاريخ',
+            'الكود',
+            'الاسم',
+            'التصنيف',
+            'البيان / السبب',
+            'المبلغ',
+            'بواسطة',
+            'ملاحظات',
+          ],
+          rows: [
+            for (final entry in report.entries)
+              [
+                _number(entry.id),
+                entry.effectiveDate,
+                entry.staffId,
+                entry.staffName,
+                entry.categoryLabel,
+                entry.title,
+                _number(entry.amount),
+                entry.issuedBy,
+                entry.notes ?? '',
+              ],
+          ],
+          totalsRow: [
+            'الإجمالي',
+            '',
+            '',
+            '',
+            '',
+            '${t.entriesCount} سجل',
+            _number(t.totalAmount),
+            '',
+            '',
+          ],
+        ),
+      ],
+    );
+  }
+
   static List<StaffReportExportSection> _dossierSections(
     EmployeeComprehensiveDossier dossier,
   ) {
@@ -1001,6 +1122,74 @@ class StaffReportExportBuilder {
                 _number(slip.netSalary),
                 slip.status,
               ],
+          ],
+        ),
+      );
+    }
+    if (dossier.rewards != null && dossier.rewards!.entries.isNotEmpty) {
+      sections.add(
+        StaffReportExportSection(
+          title: 'المكافآت والإضافي',
+          headers: [
+            'التاريخ',
+            'التصنيف',
+            'البيان / السبب',
+            'المبلغ',
+            'بواسطة',
+            'ملاحظات',
+          ],
+          rows: [
+            for (final entry in dossier.rewards!.entries)
+              [
+                entry.effectiveDate,
+                entry.categoryLabel,
+                entry.title,
+                _number(entry.amount),
+                entry.issuedBy,
+                entry.notes ?? '',
+              ],
+          ],
+          totalsRow: [
+            'الإجمالي',
+            '',
+            '${dossier.rewards!.entries.length} سجل',
+            _number(dossier.rewards!.totals.totalAmount),
+            '',
+            '',
+          ],
+        ),
+      );
+    }
+    if (dossier.penalties != null && dossier.penalties!.entries.isNotEmpty) {
+      sections.add(
+        StaffReportExportSection(
+          title: 'الخصومات والجزاءات',
+          headers: [
+            'التاريخ',
+            'التصنيف',
+            'البيان / السبب',
+            'المبلغ',
+            'بواسطة',
+            'ملاحظات',
+          ],
+          rows: [
+            for (final entry in dossier.penalties!.entries)
+              [
+                entry.effectiveDate,
+                entry.categoryLabel,
+                entry.title,
+                _number(entry.amount),
+                entry.issuedBy,
+                entry.notes ?? '',
+              ],
+          ],
+          totalsRow: [
+            'الإجمالي',
+            '',
+            '${dossier.penalties!.entries.length} سجل',
+            _number(dossier.penalties!.totals.totalAmount),
+            '',
+            '',
           ],
         ),
       );
@@ -1380,6 +1569,8 @@ class StaffReportExportBuilder {
     StaffReportType.departure => 'تقرير الانصراف',
     StaffReportType.advances => 'تقرير السلف',
     StaffReportType.permissions => 'تقرير الأذونات',
+    StaffReportType.rewards => 'تقرير المكافآت والإضافي',
+    StaffReportType.penalties => 'تقرير الخصومات والجزاءات',
   };
 
   static String _scopeLabel(StaffReportScope scope) => switch (scope) {

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'dart:ui' as ui;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:pos_offline_desktop/core/database/app_database.dart';
@@ -319,9 +318,7 @@ class _EditInvoicePageState extends ConsumerState<EditInvoicePage> {
 
     final customerName = _findCustomer(_selectedCustomerId)?.name ?? 'نقدي';
 
-    return Directionality(
-      textDirection: ui.TextDirection.rtl,
-      child: Scaffold(
+    return Scaffold(
         appBar: AppBar(
           title: Text('تعديل فاتورة ${displayInvoiceNumber(_invoice?.invoiceNumber, _invoice?.id ?? widget.invoiceId) ?? widget.invoiceId}'),
           actions: [
@@ -547,7 +544,6 @@ class _EditInvoicePageState extends ConsumerState<EditInvoicePage> {
             ),
           ),
         ),
-      ),
     );
   }
 
